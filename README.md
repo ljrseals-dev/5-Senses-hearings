@@ -6,11 +6,13 @@ Stores transcripts locally and recalls them by keyword. Adds files only.
     python -m senses_hearing memory.db recall north gate
     python -m senses_hearing memory.db forget SESSION
 
-## Status
-The microphone-to-text bridge to [tinyasr](https://github.com/dkaraush/tinyasr) is NOT built.
-It needs to print one JSON line per segment: {"start":0.0,"end":1.2,"text":"..."}
+## Own recognizer (needs numpy)
 
-## License and consent
-tinyasr and its models are GPL-3.0-or-later. Check how that affects 5-Senses before
-linking it or distributing them together. Tell people before recording them.
-The database is not encrypted.
+    python -m senses_hearing.asr train words.json gate gate1.wav gate2.wav gate3.wav
+    python -m senses_hearing.asr hear words.json memory.db recording.wav
+
+Trained words only, your voice, short pauses between words. WAV input, no live microphone yet.
+Tested on synthetic tones, not real speech. The 6.0 rejection limit is an untuned guess.
+
+## Consent
+Tell people before recording them. The database is not encrypted.
