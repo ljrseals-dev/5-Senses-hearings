@@ -7,12 +7,23 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path, PurePosixPath
 
 
 class ManifestError(RuntimeError):
     """The pinned manifest is malformed or violates a path/integrity invariant."""
+
+
+def _has_symlink_component(path: Path) -> bool:
+    absolute = Path(os.path.abspath(path))
+    current = Path(absolute.anchor)
+    for part in absolute.parts[1:]:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
 
 
 def sha256_file(path: Path) -> str:
@@ -25,10 +36,8 @@ def sha256_file(path: Path) -> str:
 
 def verify_manifest(manifest_path: str | Path) -> dict:
     manifest_file = Path(manifest_path).expanduser()
-    if manifest_file.is_symlink() or not manifest_file.is_file():
-        raise ManifestError("upstream manifest must be a regular, non-symlink file")
-    if manifest_file.parent.is_symlink():
-        raise ManifestError("model root may not be a symlink")
+    if _has_symlink_component(manifest_file) or not manifest_file.is_file():
+        raise ManifestError("upstream manifest path must contain no symlinks and end in a regular file")
     manifest_file = manifest_file.resolve(strict=True)
     root = manifest_file.parent
 
