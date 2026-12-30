@@ -62,7 +62,25 @@ def _environment():
 def run(args):
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    os.environ["HF_DATASETS_OFFLINE"] = "1"
     started = time.perf_counter()
+
+    network_isolation = None
+    if args.offline and args.model_type != "minicpm-o":
+        from .models.minicpm_o.adapter import _verify_network_isolation
+
+        network_isolation = _verify_network_isolation()
+        if network_isolation.get("status") != "VERIFIED":
+            return {
+                "schema_version": 1,
+                "status": "BLOCKED",
+                "model_type": args.model_type,
+                "model_name": args.model_name,
+                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                "network_isolation": network_isolation,
+                "error": "strict offline acceptance requires this process to run inside scripts/run_network_denied.sh",
+                "limitations": ["No inference was run because OS-level network denial was not verified."],
+            }
 
     if args.model_type == "minicpm-o":
         from .models.minicpm_o import MiniCPMOAdapter
@@ -85,6 +103,7 @@ def run(args):
             gpu_layers=args.gpu_layers,
         )
         report["configuration"] = vars(args)
+        report["network_isolation"] = report.get("offline_verification")
         report["environment"] = _environment()
         report["duration_seconds"] = time.perf_counter() - started
         report["timestamp_utc"] = datetime.now(timezone.utc).isoformat()
@@ -109,7 +128,7 @@ def run(args):
         "One successful inference does not establish general accuracy.",
         "No quality threshold is asserted without a validated corpus.",
         "Peak memory is not measured by this harness.",
-        "For strict offline proof, run under OS/container network denial.",
+        "Offline status is not granted unless the current process is inside a verified network-denied namespace.",
     ]
     if args.model_type == "whisper":
         from .recognition import FasterWhisperBackend
@@ -165,6 +184,7 @@ def run(args):
         "duration_seconds": time.perf_counter() - started,
         "metrics": metrics,
         "output": result,
+        "network_isolation": network_isolation,
         "limitations": limitations,
     }
 
