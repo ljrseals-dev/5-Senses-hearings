@@ -12,6 +12,7 @@ button,input,select{font:inherit;padding:.45rem;margin:.2rem}
 button:disabled{opacity:.5}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto}
 #status{font-weight:650}
+#backend-status{font-size:.9rem;opacity:.85}
 .grid{display:flex;gap:.8rem;flex-wrap:wrap;align-items:end}
 .grid label{display:grid;gap:.2rem}
 </style>
@@ -19,7 +20,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto}
 <body>
 <h1>5-Senses Hearing</h1>
 <p>Local microphone capture, offline recognition and searchable auditory memory.
-Recognition begins only after capture is stopped; no audio is uploaded to a cloud service.</p>
+Recognition begins only after capture is stopped; audio is processed locally and
+raw microphone audio is not retained by this application.</p>
 <fieldset>
 <legend>Recording consent</legend>
 <label><input type="checkbox" id="consent"> I confirm that every participant has been informed and has consented to this recording.</label>
@@ -35,18 +37,22 @@ Recognition begins only after capture is stopped; no audio is uploaded to a clou
 <option value="ar">Arabic</option><option value="ru">Russian</option>
 </select></label>
 </div>
+<p id="backend-status" role="status">Checking local backend installation and acceptance status…</p>
 <button id="start" disabled>Start recording</button>
-<button id="stop" disabled>Stop and transcribe</button>
+<button id="stop" disabled>Stop and recognize</button>
+<button id="cancel" disabled>Cancel processing</button>
 </fieldset>
 <section>
-<h2>Transcription</h2>
-<p>Speaker labels remain unknown unless speaker processing is explicitly run. Model scores are raw diagnostics, not verified confidence.</p>
-<pre id="transcript" aria-live="polite">No transcription yet.</pre>
+<h2>Recognition output</h2>
+<p>Speaker labels remain unknown unless speaker processing is explicitly run.
+MiniCPM-o descriptions are stored as inferred output, never as verified transcripts.
+Model scores are raw diagnostics, not verified confidence.</p>
+<pre id="transcript" aria-live="polite">No recognition output yet.</pre>
 </section>
 <section>
 <h2>Auditory memory</h2>
 <div class="grid">
-<label>Search words<input id="query" placeholder="search transcripts"></label>
+<label>Search words<input id="query" placeholder="search transcripts and inferred descriptions"></label>
 <label>Session<select id="session"><option value="">All sessions</option></select></label>
 </div>
 <button id="search">Search memory</button>
@@ -58,6 +64,8 @@ Recognition begins only after capture is stopped; no audio is uploaded to a clou
 <script>
 const $ = id => document.getElementById(id);
 let live = null, activeEnd = null, finishTimer = null;
+let activeRequestId = null, activeController = null, cancelRequested = false;
+let hasBackends = false;
 const show = (id, value) => $(id).textContent =
   typeof value === "string" ? value : JSON.stringify(value, null, 2);
 
@@ -72,19 +80,42 @@ async function api(url, options = {}) {
 async function configure() {
   try {
     const config = await api("/api/config");
+    const statuses = config.backend_statuses || {};
+    const available = config.backends || [];
+    hasBackends = available.length > 0;
     $("backend").replaceChildren();
-    for (const name of config.backends) {
+    for (const [name, state] of Object.entries(statuses)) {
       const option = document.createElement("option");
-      option.value = name; option.textContent = name;
+      option.value = name;
+      option.textContent = name + (state.available ? "" : " — disabled");
+      option.disabled = !state.available;
       $("backend").append(option);
     }
-    if (!config.backends.length) {
-      const option = document.createElement("option");
-      option.value = ""; option.textContent = "No local backend configured";
+    if (!Object.keys(statuses).length) {
+      const option = new Option("No local backend configured", "");
+      option.disabled = true;
       $("backend").append(option);
     }
-    $("start").disabled = !config.backends.length;
-  } catch (error) { show("transcript", error.message); }
+    if (available.includes("faster-whisper")) $("backend").value = "faster-whisper";
+    else if (available.length) $("backend").value = available[0];
+
+    const mini = statuses["minicpm-o"];
+    if (mini) {
+      $("backend-status").textContent =
+        "MiniCPM-o 5.5 — installation: " + mini.installation_status +
+        "; model: " + (mini.model_revision || "unknown") +
+        "; runtime: " + (mini.runtime_revision || "unknown") +
+        "; hardware: " + (mini.hardware_compatibility || "NOT_TESTED") +
+        "; real acceptance: " + (mini.acceptance_status || "NOT_RUN") +
+        "; " + (mini.reason || "");
+    } else {
+      $("backend-status").textContent = "MiniCPM-o 5.5 status is unavailable.";
+    }
+    $("start").disabled = !hasBackends || !$("consent").checked;
+  } catch (error) {
+    show("backend-status", error.message);
+    $("start").disabled = true;
+  }
 }
 
 function makeWav(chunks) {
@@ -126,57 +157,107 @@ async function record() {
     await context.close();
     $("status").textContent = discard
       ? "Consent withdrawn — recording discarded"
-      : "Recording stopped — transcribing locally";
+      : "Recording stopped — preparing local inference";
     return discard ? null : makeWav(chunks);
   };
 }
 
+async function cancelProcessing(reason) {
+  if (!activeRequestId) return;
+  cancelRequested = true;
+  const requestId = activeRequestId;
+  $("cancel").disabled = true;
+  $("status").textContent = reason || "Cancelling local inference…";
+  try {
+    await fetch("/api/cancel?request_id=" + encodeURIComponent(requestId), {method: "POST"});
+  } catch (_) {}
+  if (activeController) activeController.abort();
+  show("transcript", "Processing cancelled. The server discards output and deletes any session created during the request.");
+}
+
 async function stopAndTranscribe() {
-  if (!live) return;
+  if (!live || activeRequestId) return;
   const end = live; live = null; activeEnd = null;
   clearTimeout(finishTimer);
-  $("start").disabled = false; $("stop").disabled = true;
+  activeRequestId = crypto.randomUUID();
+  activeController = new AbortController();
+  cancelRequested = false;
+  $("start").disabled = true; $("stop").disabled = true;
   try {
     const wav = await end(false);
-    if (!wav) return;
-    const backend = encodeURIComponent($("backend").value);
+    if (!wav || cancelRequested || !$("consent").checked) {
+      if (!$("consent").checked) cancelRequested = true;
+      return;
+    }
+    const backendName = $("backend").value;
+    const backend = encodeURIComponent(backendName);
     const language = encodeURIComponent($("language").value);
+    $("cancel").disabled = false;
+    $("status").textContent = "Processing with " + backendName + " locally. No cloud fallback is available.";
     const result = await api("/api/recognize?backend=" + backend + "&language=" + language, {
       method: "POST",
-      headers: {"Content-Type": "audio/wav", "X-Recording-Consent": "granted"},
-      body: wav
+      headers: {
+        "Content-Type": "audio/wav",
+        "X-Recording-Consent": "granted",
+        "X-Request-ID": activeRequestId
+      },
+      body: wav,
+      signal: activeController.signal
     });
+    if (cancelRequested) {
+      show("transcript", "Processing cancelled; no result retained.");
+      return;
+    }
     show("transcript", result);
-    $("status").textContent = "Transcription saved locally";
+    $("status").textContent = result.kind === "audio_understanding_response"
+      ? "MiniCPM-o audio-understanding response saved as inferred output, not a verified transcript."
+      : "Recognition saved locally.";
     await refreshSessions();
     $("session").value = result.session;
   } catch (error) {
-    show("transcript", error.message);
-    $("status").textContent = "Microphone inactive";
+    if (error.name === "AbortError" || cancelRequested) {
+      show("transcript", "Processing cancelled; no result retained.");
+      $("status").textContent = "Processing cancelled";
+    } else {
+      show("transcript", error.message);
+      $("status").textContent = "Local recognition failed";
+    }
+  } finally {
+    activeRequestId = null; activeController = null; cancelRequested = false;
+    $("cancel").disabled = true;
+    $("start").disabled = !hasBackends || !$("consent").checked;
+    $("stop").disabled = true;
   }
 }
 
 $("start").onclick = async () => {
   try {
+    if (!$("consent").checked) throw new Error("Recording consent is required.");
+    if (!hasBackends) throw new Error("No accepted local backend is available.");
     $("start").disabled = true;
     live = await record(); activeEnd = live;
     $("stop").disabled = false;
     finishTimer = setTimeout(stopAndTranscribe, 29000);
   } catch (error) {
-    activeEnd = null; $("start").disabled = false;
+    activeEnd = null; $("start").disabled = !hasBackends || !$("consent").checked;
     $("status").textContent = "Microphone inactive";
     show("transcript", error.message);
   }
 };
 $("stop").onclick = stopAndTranscribe;
+$("cancel").onclick = () => cancelProcessing("Cancellation requested — stopping local inference…");
 $("consent").addEventListener("change", () => {
   if (!$("consent").checked && activeEnd) {
     const end = activeEnd; activeEnd = null; live = null;
     clearTimeout(finishTimer);
-    $("start").disabled = false; $("stop").disabled = true;
+    $("start").disabled = true; $("stop").disabled = true;
     void end(true);
+  } else if (!$("consent").checked && activeRequestId) {
+    void cancelProcessing("Consent withdrawn — cancelling inference and deleting any in-flight result…");
   } else if (!$("consent").checked) {
     $("status").textContent = "Consent withdrawn — no new recording can start";
+  } else {
+    $("start").disabled = !hasBackends;
   }
 });
 
@@ -218,12 +299,15 @@ $("export").onclick = async () => {
 };
 $("delete").onclick = async () => {
   const session = $("session").value;
-  if (!session || !confirm("Delete transcripts and database recording references for " + session + "?")) return;
+  if (!session || !confirm("Delete inferred output, transcripts, model-run provenance and recording references for " + session + "? Raw audio was never retained.")) return;
   try {
-    await api("/api/forget?session=" + encodeURIComponent(session), {method: "POST"});
+    const result = await api("/api/forget?session=" + encodeURIComponent(session), {method: "POST"});
     $("session").value = "";
     await refreshSessions();
-    show("results", "Session deleted. Referenced audio files are not deleted automatically.");
+    show("results", "Session deleted. Segments: " + result.deleted_segments +
+      "; model runs: " + result.deleted_model_runs +
+      "; recording references: " + result.deleted_recording_references +
+      ". Raw audio was never retained.");
   } catch (error) { show("results", error.message); }
 };
 configure();
