@@ -12,7 +12,7 @@ This document supersedes the earlier integration-contract snapshot where reposit
 
 ## 1. Current GitHub state
 
-At initial reconciliation, Hearings `main` was `5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`. PR #12 was subsequently merged by the repository owner. Current main is `5c3d2af92e42717945a7c5895ea63e48bb9ce987`.
+At initial reconciliation, Hearings `main` was `5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`. PR #12 was subsequently merged by the repository owner. Current main is `806618ef8b51da8adacbc2f418c182af9aa6a389` (including a revert commit that restores the pre-execution test file after an accidental direct-to-main update; the intended test changes remain only on the feature branch).
 
 PR #13 was merged into the stacked development branch after PR #12 had already merged. Its merge commit `e4ea9a4e5febe90538a4bc2aa0e1bef5780fba0c` is not an ancestor of current main. The runtime adapter and follow-up build fixes therefore still require a new PR against current main.
 
@@ -89,7 +89,7 @@ The GitHub Actions workflow compiles both targets and runs CLI help checks witho
 1. The first configure/build attempt had no `llama-omni-cli` target because the upstream project is added as a subdirectory and `LLAMA_BUILD_COMMON` defaults to OFF when `LLAMA_STANDALONE=OFF`. The integration now explicitly enables both `LLAMA_BUILD_COMMON` and `LLAMA_BUILD_TOOLS`.
 2. With those options enabled, run `52697730525` compiled GGML and began compiling llama, then failed at `src/llama-model-loader.cpp:517` with GCC's `duplicate explicit instantiation` error for `std::array<unsigned int, 512>`. The compiler explicitly suggested `-fpermissive`.
 
-The current follow-up scopes `-fpermissive` to that one upstream translation unit only when using GNU C++; it does not relax compiler diagnostics for the rest of the runtime or Hearings wrapper. The upstream source is not modified. The build sidecar records this compatibility workaround. This is a narrowly scoped compiler compatibility measure, not a source patch or proof that the runtime works. The corrected build has not yet completed, so runtime status remains `WRITTEN — NOT COMPILED/RUN`.
+The first follow-up placed the source-file property after `add_subdirectory`; CI run `52698368744` proved that the flag did not propagate into the upstream child directory, and the same diagnostic remained. The current follow-up moves the source-file property before `add_subdirectory`, where the child directory inherits it, and enables `CMAKE_EXPORT_COMPILE_COMMANDS`. The build script now inspects `compile_commands.json` and fails before compilation unless the GNU command for exactly `src/llama-model-loader.cpp` contains `-fpermissive`. The flag is not applied to other upstream translation units or the Hearings wrapper. The upstream source is not modified. The corrected build has not yet completed, so runtime status remains `WRITTEN — NOT COMPILED/RUN`.
 
 The build record is intentionally marked `LOCAL_UNSIGNED_BUILD_RECORD`; it is not a signed provenance attestation. The adapter checks the binary hash and confirms that the referenced source checkout is clean and at the pinned commit.
 
@@ -156,7 +156,7 @@ Current evidence state:
 
 - Software consolidation PR #12: merged to main after Python 3.11/3.12 CI run `52695883386` succeeded. Independent review and branch-protection details were not verified.
 - MiniCPM-o manifest and adapter code: `WRITTEN — NOT COMPILED/RUN`.
-- Pinned Linux runtime build: first build run `52697730525` failed at the upstream duplicate-instantiation diagnostic; scoped workaround is written, corrected build pending.
+- Pinned Linux runtime build: run `52697730525` failed because the source-file workaround was not yet in place; run `52698368744` confirmed the post-add_subdirectory property did not apply. The current inherited-scope fix and compile-command preflight are written; corrected build pending.
 - Local model artifacts: absent; expected hashes are not actual hashes.
 - Model license: `REVIEW_REQUIRED`.
 - Real audio inference: `NOT RUN`.
