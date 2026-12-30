@@ -22,17 +22,6 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 add_subdirectory("${LLAMA_OMNI_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/upstream")
 
-# The pinned upstream revision contains a redundant explicit instantiation in
-# src/llama-model-loader.cpp. GCC diagnoses it as an error and explicitly
-# suggests -fpermissive. Scope the compatibility flag to that one translation
-# unit; do not relax warnings/errors for the rest of the runtime or wrapper.
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    set_source_files_properties(
-        "${LLAMA_OMNI_SOURCE_DIR}/src/llama-model-loader.cpp"
-        PROPERTIES COMPILE_OPTIONS "-fpermissive"
-    )
-endif()
-
 find_package(Threads REQUIRED)
 add_executable(senses-hearing-omni-cli omni_text_cli.cpp)
 target_include_directories(senses-hearing-omni-cli PRIVATE
