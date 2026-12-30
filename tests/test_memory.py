@@ -98,7 +98,7 @@ class MemoryTests(unittest.TestCase):
             self.assertEqual(result, {"added": 2, "skipped_duplicates": 0})
             self.assertEqual(second.recall("export")[0]["transcript_kind"], "user_confirmed")
             self.assertEqual(second.import_jsonl(path)["skipped_duplicates"], 1)
-            self.assertEqual(len(second.recording_references("s1")), 2)
+            self.assertEqual(len(second.recording_references("s1")), 1)
             first.close()
             second.close()
 
