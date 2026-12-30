@@ -22,3 +22,9 @@ The aggregate upstream notice also lists Common Voice (CC0-1.0), VoxPopuli (CC0-
 - Added an explicit downloader for the pinned audio dataset and local SHA-256 acquisition records.
 - Added deterministic synthetic noise/music/silence stress fixtures. These synthetic files are original generated test signals, not third-party recordings.
 - No upstream audio bytes are redistributed in this Git repository.
+
+
+## Supplemental source not acquired
+
+- **MUSAN** — CC-BY-4.0; S. Snyder, D. Garcia-Romero, D. Povey and S. Khudanpur, “MUSAN: A Music, Speech, and Noise Corpus”, arXiv:1510.08484. https://www.openslr.org/17/
+- Status: `NOT_ACQUIRED`. The full archive is approximately 10.3 GiB. No MUSAN audio is included in the current fixture snapshot. It may be added only after selecting individual files, recording their exact source/attribution/modifications and computing SHA-256.
