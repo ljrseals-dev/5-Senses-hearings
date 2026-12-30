@@ -1,81 +1,108 @@
-# MiniCPM-o 5.5 integration contract and implementation gates
+# MiniCPM-o 5.5 — execution and acceptance record
 
-**Work order:** `5SH-MINICPM-O55-INTEGRATION-001`  
-**Status:** `WRITTEN — NOT COMPILED/RUN`  
-**Implementation status:** `BLOCKED — EVIDENCE PROVIDED` for real model execution pending hardware, immutable artifact revision, runtime selection and local artifacts.
+**Work order:** `5SH-MINICPM-O55-EXECUTION-003`  
+**Primary repository:** `ljrseals-dev/5-Senses-hearings`  
+**Prompt engineering:** `ljrseals-dev/Prompt-Playbook-Pro`  
+**Reference platform:** Linux  
+**Architecture:** OS-agnostic adapter contract; platform-specific build and isolation modules  
+**Current implementation classification:** `WRITTEN — NOT COMPILED/RUN`  
+**Real-model acceptance:** `BLOCKED — EVIDENCE PROVIDED`
 
-## 1. Repository reconciliation and dependency position
+This document supersedes the earlier integration-contract snapshot where repository state, PR status, model revision and runtime selection were still unresolved. It records the actual execution findings without claiming a completed model run.
 
-This work is stacked on the existing Hearings acceptance work, not on `main` directly:
+## 1. Current GitHub state
 
-- Hearings main observed: `2a7fe6fbd6c0a7293333c54781b7ea33da81ad71`.
-- Existing Hearings PR #6 head: `9740792e03d1eb01e62855761e551e28c24f351b`.
-- Existing Hearings PR #7 head: `8ba96ba6e6a9d71d498f0ee7231ddbcca70ae32c`; PR #7 is open/draft and based on PR #6's branch.
-- Existing Hearings PRs #1–#7 are all open; do not assume their changes are on main.
-- Companion Prompt-Playbook-Pro PR #1 is open/draft, with head `80b60ab220fd66c8a42bb0f95a51436b2e30b933`.
+At initial reconciliation, Hearings `main` was `5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`. PR #12 was subsequently merged by the repository owner. Current main is `806618ef8b51da8adacbc2f418c182af9aa6a389` (including a revert commit that restores the pre-execution test file after an accidental direct-to-main update; the intended test changes remain only on the feature branch).
 
-PR #7's current acceptance CLI supports Whisper, speaker and acoustic inference. Its model type parser does not yet include MiniCPM-o. Its registry supports explicit local staging, per-file hashes, quotas and path/symlink checks, but its safe suffix allowlist currently does not include `.gguf`; the registry must be extended deliberately with tests before GGUF registration is possible. The acceptance harness also does not currently measure peak memory or prove network isolation by itself.
+PR #13 was merged into the stacked development branch after PR #12 had already merged. Its merge commit `e4ea9a4e5febe90538a4bc2aa0e1bef5780fba0c` is not an ancestor of current main. The runtime adapter and follow-up build fixes therefore still require a new PR against current main.
 
-## 2. Upstream facts observed
+The existing PR #7, #8, #9 and #10 work was merged into stacked development branches, not directly into `main`. The PR #1 consent work had landed on `main`, but was absent from the stacked integration branch. That security regression was restored on the integration branch: server-side consent enforcement, Origin/Host checks, bounded request validation, no-store/nosniff headers, browser acknowledgement, and discard/cancellation on consent withdrawal.
 
-The official OpenBMB MiniCPM-o 5.5 model card and repository documentation currently describe:
+- [PR #11](https://github.com/ljrseals-dev/5-Senses-hearings/pull/11) was closed as superseded; its branch is retained.
+- [PR #12](https://github.com/ljrseals-dev/5-Senses-hearings/pull/12) is the clean mainline consolidation, based directly on the reconciled `main` SHA. It remains draft pending independent review and required-check confirmation.
+- PR #12 head at creation: `39f0d178c6e5b70f4bbe265e9e13672e34e1599f`.
+- PR #12 GitHub Actions run `52695883386`: completed successfully for Python 3.11 and 3.12. Both jobs built the wheel/source archive, installed the wheel, checked installed package resources and ran the full test suite.
+- The current runtime/adapter implementation branch is `5sh/minicpm-o55-runtime-adapter-006`; its code is written and a first build attempt was executed, but compilation has not succeeded.
+- GitHub branch-protection details were not readable by the integration (HTTP 403). Do not infer that mandatory checks are absent or satisfied from that failure.
 
-- A 35B-A3B mixture-of-experts architecture.
-- Official BF16, GGUF, AWQ and GPTQ model repositories.
-- Transformers, llama.cpp-omni, vLLM-Omni and SGLang-Omni inference/deployment paths.
-- Audio understanding and speech generation, with documented half-duplex and full-duplex interaction modes.
-- Model weights and code are described as Apache-2.0.
+Prompt-Playbook-Pro PR #2 is merged in its development history. Prompt-Playbook-Pro PR #1 remains open/draft. No runtime dependency on Prompt-Playbook-Pro is introduced.
 
-The official Transformers example sets `trust_remote_code=True`. That is incompatible with a blanket "never execute downloaded model code" rule unless the exact source revision is statically reviewed, pinned, licensed and separately approved. Do not silently enable it. The GGUF path with llama.cpp-omni is a candidate for investigation, not yet an approved or locally verified runtime choice.
+## 2. Immutable model and runtime records
 
-Official references:
-- https://github.com/OpenBMB/MiniCPM-o
-- https://huggingface.co/openbmb/MiniCPM-o-5_5
-- https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf
-- https://huggingface.co/openbmb/MiniCPM-o-5_5-AWQ
-- https://huggingface.co/openbmb/MiniCPM-o-5_5-GPTQ
-- https://github.com/OpenBMB/CPM-o-Desktop
+The existing `models/minicpm-o-5.5/upstream-manifest.json` is preserved and used as the source of truth.
 
-The Apache-2.0 statement is an upstream-reported license, not a completed per-file license audit for a pinned snapshot. No immutable model revision, downloaded artifact list, file size or SHA-256 has been accepted in this work order.
+| Field | Pinned value |
+|---|---|
+| Model | MiniCPM-o 5.5 |
+| Architecture | 35B-A3B mixture of experts |
+| Model repository | `openbmb/MiniCPM-o-5_5-gguf` |
+| Model revision | `409762fc4236f3ed9b1e32bbcd68522a6ca4817f` |
+| Format | GGUF |
+| Quantization | Q4_K_M language model; F16 modality components |
+| Runtime | OpenBMB/llama.cpp-omni |
+| Runtime revision | `151327f1755f0f63c5dd5e3b7ad1245d160ae09f` |
+| Declared artifacts | 10 |
+| Declared total | 24,663,487,616 bytes (22.97 GiB) |
+| Upstream license declaration | Apache-2.0 |
+| Hearings license review | `REVIEW_REQUIRED` |
 
-## 3. Architectural boundary
+The manifest lists exact file paths, sizes and SHA-256 values for all ten artifacts. Those are *expected* hashes, not local verification results. The manifest records `local_files_present=false`, `local_hashes_verified=false`, and `real_inference=NOT_RUN`. No model weights were downloaded in this execution.
 
-MiniCPM-o is an optional *audio understanding / conversational* backend. It must not replace:
+The upstream model repository declares Apache-2.0. Hearings retains `REVIEW_REQUIRED` because per-file and transitive artifact review is incomplete. The adapter deliberately refuses to load the model until the manifest's license review status is explicitly approved. Hash integrity is not a trust or license judgment.
 
-- Faster-Whisper as the independent ASR backend.
-- CAM++/ONNX speaker embeddings and anonymous diarization.
-- The independent acoustic event classifier.
-- SQLite's original recording and transcript evidence.
-- Consent, retention, deletion and local model registry controls.
+## 3. Pinned runtime source findings
 
-The internal adapter contract should eventually normalize:
+Static inspection was performed against the exact runtime commit recorded in the manifest, not the upstream default branch.
 
-- `describe_audio(local_audio, context, cancel_token) -> AudioUnderstandingResult`
-- `answer_about_audio(recording_ref, question, segment_refs, cancel_token) -> GroundedAnswer`
-- `stream_audio(chunks, cancel_token) -> AsyncIterator[AudioInteractionEvent]` only when the selected runtime demonstrably supports streaming.
-- `close() -> None`
+The pinned source contains the O5 pipeline and `omni::OmniVersion::O5`. Its `omni-cli` parser includes an O5 mode and explicit audio-model path override. The runtime's path resolver otherwise contains MiniCPM-o 4.5 default filenames, so the 5.5 adapter must supply the explicit 5.5 audio model path.
 
-Normalized outputs must include model identity/revision, artifact manifest reference, runtime identity, source recording hash, audio time range, output kind (description/answer/transcript/audio), uncertainty, and source segment references. An audio description is never silently stored as an ASR transcript. Speaker labels remain anonymous unless the existing explicit enrollment flow independently authorizes a pseudonymous label.
+The pinned `tools/omni/CMakeLists.txt` defines `llama-omni-cli` and `llama-omni-single-test-audio`. It does **not** define a `llama-omni-server` target at this revision. The README at the pinned revision still describes MiniCPM-o 4.5; that documentation is stale relative to the O5 implementation present in the source tree.
 
-This is a contract proposal, not an implemented or tested adapter.
+The upstream CLI sends generated text into the runtime context's text queue. With TTS disabled, the CLI does not provide a reliable standalone text result interface. To avoid enabling unrelated TTS dependencies just to recover text, Hearings adds a small C++ wrapper that:
+1. links the pinned upstream `omni` library and `llama-common`;
+2. initializes `OmniVersion::O5` in audio-only mode with TTS and vision disabled;
+3. follows the upstream single-audio prefill convention (empty system-prompt prefill at index 0, user audio at index 1);
+4. calls the real `stream_decode` API;
+5. drains the generated text queue and writes the actual response to a result file.
 
-## 4. Model manifest extension proposal
+This wrapper does not modify or vendor the upstream runtime source. It is a separate Hearings integration target.
 
-A MiniCPM-o manifest should extend the existing registry schema without weakening current fields:
+## 4. Runtime build implementation
 
-- `schema_version`, `name`, immutable `revision`, `license`, `provenance`.
-- `architecture`, `weight_format`, `quantization`, selected `runtime` and exact runtime revision.
-- A complete `files` map: relative path, byte size and SHA-256 for every file.
-- Hardware requirements, acquisition timestamp and acceptance-report reference.
-- Explicit state: `REVIEW_REQUIRED`, `STAGED_UNVERIFIED`, `VERIFIED_INTEGRITY`, `ACCEPTED`, or `REJECTED`.
+The Linux CPU reference build is implemented in:
 
-Integrity verification alone may only produce `VERIFIED_INTEGRITY`; only a real-model report can support `ACCEPTED`. License uncertainty remains `REVIEW_REQUIRED`. Do not store credentials or audio in the manifest.
+- `runtime/CMakeLists.txt`
+- `runtime/omni_text_cli.cpp`
+- `scripts/build_minicpm_o_runtime.sh`
+- `.github/workflows/minicpm-o-runtime-build.yml`
 
-GGUF must be added to the registry's safe format policy only after archive/parser and engine compatibility tests. Do not add `.pt`, `.pth`, pickle or arbitrary executable suffixes.
+Build command:
 
-## 5. Acceptance CLI requirements
+```sh
+bash scripts/build_minicpm_o_runtime.sh
+```
 
-Extend the existing `python -m senses_hearing.acceptance` only after runtime adapter design and tests are complete. Target invocation:
+The script clones the runtime source if absent, checks out the exact immutable commit, initializes pinned submodules, refuses to reset an existing wrong or dirty checkout, and builds the upstream `llama-omni-cli` plus the Hearings API wrapper with generic Linux CPU settings. It does not download model weights. It records the runtime source commit, binary SHA-256, build profile, compiler, CMake version and an unsigned local build record beside the wrapper binary.
+
+The GitHub Actions workflow compiles both targets and runs CLI help checks without downloading model weights. Two build issues have been found so far:
+
+1. The first configure/build attempt had no `llama-omni-cli` target because the upstream project is added as a subdirectory and `LLAMA_BUILD_COMMON` defaults to OFF when `LLAMA_STANDALONE=OFF`. The integration now explicitly enables both `LLAMA_BUILD_COMMON` and `LLAMA_BUILD_TOOLS`.
+2. With those options enabled, run `52697730525` compiled GGML and began compiling llama, then failed at `src/llama-model-loader.cpp:517` with GCC's `duplicate explicit instantiation` error for `std::array<unsigned int, 512>`. The compiler explicitly suggested `-fpermissive`.
+
+Two CMake scoping attempts failed to apply the compiler option. Setting the source property in the parent before `add_subdirectory` did not affect the child target; CI run `52699354955` still failed at the duplicate instantiation. The first compile-command preflight also silently skipped because the compiler ID was not present in the CMake cache key the script expected. The current fix uses CMake's explicit `DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}"` argument after `add_subdirectory` to set the property in the upstream source directory itself. The build script now reads `CMakeCXXCompiler.cmake` to identify GNU C++, then requires exactly one `src/llama-model-loader.cpp` entry in `compile_commands.json` with `-fpermissive`; otherwise it exits before compilation. The flag is not applied to other upstream translation units or the Hearings wrapper. Upstream source remains unchanged. The corrected build has not yet completed, so runtime status remains `WRITTEN — NOT COMPILED/RUN`.
+
+The build record is intentionally marked `LOCAL_UNSIGNED_BUILD_RECORD`; it is not a signed provenance attestation. The adapter checks the binary hash and confirms that the referenced source checkout is clean and at the pinned commit.
+
+## 5. Adapter and acceptance CLI implementation
+
+The new package is `senses_hearing/models/minicpm_o/`:
+
+- `manifest.py`: verifies exactly ten declared artifacts, file sizes, GGUF magic, SHA-256, approved source repositories, relative paths and symlink boundaries. It never downloads or executes model-directory code.
+- `runtime.py`: verifies the pinned runtime revision, clean source checkout, local build sidecar and runtime binary SHA-256.
+- `adapter.py`: local-only one-shot audio inference, timeout/cancellation, process resource sampling, hardware inventory, output normalization and evidence report assembly.
+- `runtime/omni_text_cli.cpp`: direct C++ API wrapper for actual O5 audio inference and generated text retrieval.
+
+The acceptance parser now recognizes `minicpm-o`. Intended invocation:
 
 ```sh
 python -m senses_hearing.acceptance \
@@ -85,73 +112,82 @@ python -m senses_hearing.acceptance \
   --offline
 ```
 
-The command must verify the complete manifest and local paths, load the actual pinned model with the approved local engine, run real audio inference, and write raw output plus a JSON/Markdown report. The report must capture immutable model revision, every artifact hash, runtime revision, hardware, quantization, audio duration, load/inference duration, real-time factor where meaningful, peak memory where measurable, output type, output, errors, network-denial evidence and reproducibility details.
+After building the wrapper, pass `--runtime /path/to/senses-hearing-omni-cli` or set `SENSES_HEARING_MINICPM_O_RUNTIME`. The initial adapter accepts uncompressed mono 16 kHz PCM16 WAV only. Unsupported formats fail closed; resampling is not silently performed.
 
-A mocked provider may be used in unit tests, but any mock path must be explicitly labeled and must never emit a real acceptance state. Failure, missing model, missing hardware, unsupported format or absent network-denial proof must not produce `PASSED`.
+The adapter will not launch inference unless:
+- all ten artifacts are present and match the pinned size and SHA-256;
+- the model license state is explicitly `APPROVED`;
+- the runtime binary matches its build record and pinned source checkout;
+- strict offline mode is requested and OS-level network isolation is verified.
 
-## 6. Required implementation sequence
+Mock/test mode returns `BLOCKED`; a mock runtime without the pinned source checkout cannot produce a passing acceptance report. Missing files, incomplete license review, missing runtime, bad hashes, unsupported audio and missing network-denial evidence do not produce a green result.
 
-1. Finish/verify the existing Hearings PR #6 → #7 dependency chain; do not merge automatically.
-2. Use Linux as the reference implementation platform; keep platform-specific runtime/build concerns behind adapters and define an OS compatibility matrix. Resolve exact hardware and runtime feature requirements before selecting quantization.
-3. Pin exact upstream source and model artifact revisions; complete license/provenance and file inventory.
-4. Select one runtime based on demonstrated audio support and security review.
-5. Extend registry schema and safe-format policy with adversarial tests.
-6. Implement isolated adapter and deterministic output normalization.
-7. Extend real-model acceptance with actual local inference.
-8. Add speaker/acoustic cross-checks without replacing their specialist backends.
-9. Add derived-record memory provenance and deletion/retention coverage.
-10. Add UI selection and status only after acceptance and backend API are stable.
-11. Evaluate duplex and GTCRN separately; do not imply either is included by a successful one-shot audio inference.
-12. Run software CI and real-model acceptance independently.
+## 6. Strict offline behavior
 
-## 7. Current blockers and explicit non-claims
+The initial reference implementation uses Linux `unshare -n`. Before inference it starts a probe inside a new network namespace and requires:
+- loopback to be the only network interface;
+- no default IPv4 route;
+- no default IPv6 route.
 
-- Platform target decision: Linux is the primary reference platform, while the adapter, runtime abstraction, packaging and acceptance interfaces must remain OS-agnostic. No specific Linux distribution, CPU/GPU, accelerator or memory configuration has been confirmed. Platform support must be recorded separately and only marked verified after platform-specific build and real-inference evidence.
-- No model artifact has been downloaded or hashed in this work order.
-- No immutable Hugging Face commit revision has been recorded.
-- No local inference engine has been built or installed.
-- No actual MiniCPM-o inference has been run.
-- No audio output, WER/CER, semantic score, latency, memory or hardware compatibility result exists.
-- No OS-level network-denial test has been executed.
-- CPM-o Desktop's code-level audio pipeline, dependency licenses and GTCRN implementation still require static inspection at pinned commits.
-- Apple Cider availability has not been independently confirmed; no orchestration claim is made.
+The inference process is launched inside a separate `unshare -n` network namespace. If `unshare` is unavailable or namespace creation is denied, acceptance is `BLOCKED`; environment variables alone are not treated as proof of network denial.
 
-## 8. Platform strategy
+This Linux mechanism is platform-specific and isolated behind the adapter. Other operating systems require their own verified network-isolation implementation before they can claim strict offline acceptance.
 
-Linux is the reference development and acceptance platform. The implementation must avoid Linux-only assumptions in public adapter contracts, manifest schema, CLI semantics, model lifecycle, cancellation and result normalization. Keep OS-specific process isolation, network-denial, device discovery, filesystem permissions and packaging in platform modules. Use capability detection rather than OS-name checks wherever possible. Add platform-specific acceptance jobs only when suitable hardware and runners exist. macOS/Apple Silicon and Windows are compatibility targets, not supported claims until built and tested. Never infer cross-platform support from an upstream desktop application or model card.
+## 7. Hardware assessment and current blockers
 
-## 9. Security and privacy invariants
+The available execution container was inspected:
 
-- No remote model resolution, remote fallback, telemetry or audio upload.
-- Model and audio paths must be local, regular files within approved roots; reject symlinks and traversal.
-- Verify all file hashes before loading and after staging.
-- Do not execute remote model code without source pinning, review, license review and explicit approval.
-- No automatic speaker enrollment or identity inference from similarity.
-- Preserve original audio and transcript evidence; derived summaries are separate records.
-- Consent withdrawal and deletion must cover derived model outputs.
-- Denied operations must have no side effects.
-- A hash match is integrity evidence, not a trust judgment.
+| Resource | Observed |
+|---|---|
+| OS | Debian 13, Linux |
+| CPU | AMD EPYC 9V74 |
+| Available CPUs | 3 |
+| RAM | 5.8 GiB |
+| Swap | None |
+| Disk | 30 GiB available |
+| Python | 3.13.5 |
+| GCC / Clang | 14.2 / 17 |
+| CMake | 3.31.6 |
+| NVIDIA GPU / CUDA | Not detected / unavailable |
 
-## 10. Completion evidence
+The declared model artifact set alone is 22.97 GiB. This environment cannot credibly perform full-model inference or establish hardware compatibility. The remaining disk after storing the model would also leave little room for runtime build products and corpus data. No suitable larger environment was provisioned or authorized during this execution.
 
-This document and the companion Prompt-Playbook-Pro collection are documentation changes only. They are `WRITTEN — NOT COMPILED/RUN`. Real-model acceptance is `BLOCKED — EVIDENCE PROVIDED` until the listed hardware, immutable artifact, runtime, license and local inference prerequisites are supplied and verified.
+Current evidence state:
 
+- Software consolidation PR #12: merged to main after Python 3.11/3.12 CI run `52695883386` succeeded. Independent review and branch-protection details were not verified.
+- MiniCPM-o manifest and adapter code: `WRITTEN — NOT COMPILED/RUN`.
+- Pinned Linux runtime build: run `52697730525` failed because the source-file workaround was not yet in place; run `52698368744` confirmed the post-add_subdirectory property did not apply. The current inherited-scope fix and compile-command preflight are written; corrected build pending.
+- Local model artifacts: absent; expected hashes are not actual hashes.
+- Model license: `REVIEW_REQUIRED`.
+- Real audio inference: `NOT RUN`.
+- WER/CER and corpus comparison: `NOT RUN`.
+- Peak model memory and latency: `NOT MEASURED`.
+- OS-level network denial: implemented as a gate, but `NOT RUN` in this environment.
+- Streaming/full duplex: `NOT IMPLEMENTED`; no streaming capability is claimed.
+- SQLite MiniCPM output provenance, retention/deletion propagation and consent-withdrawal tests: not yet implemented.
+- Application backend selector/progress/cancellation UI: not yet implemented.
+- Security falsification against a loaded real model: not run.
+- Independent reviewer: not yet recorded.
+- Apple Cider: availability was not established; no autonomous-agent execution is claimed.
 
-## 11. CPM-o Desktop architecture and privacy findings (static documentation review)
+The existing Whisper backend remains separate and its software CI passed in the consolidation workflow. MiniCPM-o is optional and must not prevent the application from running with Whisper alone.
 
-The upstream Desktop documentation describes a supervised local Node process with HTTP/WebSocket clients, a foreground interaction bridge that streams audio (and optional video), a separate transcription path, and a background task model coordinated through an asynchronous message bus. Its MiniCPM-o wire dialect is identified as `semantic-v5`. This is useful protocol/architecture reference material; it is not a reason to import the desktop app or its task/agent subsystems into Hearings.
+## 8. Next release gates
 
-**Privacy warning:** CPM-o Desktop requires a configured voice-model WebSocket endpoint and a separate task-model endpoint. Its README explicitly states that audio goes to the configured voice endpoint and leaves the machine when that endpoint is remote. The task endpoint may be an OpenAI-compatible API. Therefore, CPM-o Desktop is not evidence of strict local-only behavior by default. Hearings must use a loopback/local endpoint or a separately proven in-process local runtime, reject remote endpoints in strict offline mode, and test network egress at the OS/container layer.
+The remaining work is implementation, not another design exercise:
 
-The Desktop docs' Apple Silicon quick-start says its Q4_K_M model download is approximately 23 GiB and recommends allowing about 50 GiB for conversion. This is an upstream deployment note, not a Hearings hardware acceptance result. Platform docs list Apple Silicon macOS as primary, Linux x86-64 with WebKitGTK/glibc requirements, and Windows x64 as experimental. Do not inherit desktop platform support as model-engine compatibility.
+1. Complete and review the runtime build workflow; fix any actual compiler/linker failures.
+2. Obtain an approved Linux host with adequate RAM, disk and optional accelerator capacity.
+3. Complete per-file license review and explicitly approve or reject the model manifest.
+4. Acquire the ten approved artifacts from the pinned upstream revision; record actual sizes and hashes.
+5. Run the wrapper against real audio under verified network denial; preserve raw output, runtime/build identity, hardware, memory, latency and RTF.
+6. Build the multilingual/noisy/multi-speaker/environmental corpus and compare with Faster-Whisper, reference transcripts and the independent acoustic classifier. Compute WER/CER only for transcript outputs with valid references.
+7. Complete speaker uncertainty, anonymous clustering, consent, SQLite provenance, retention/deletion and application integration.
+8. Evaluate streaming/full-duplex only against a runtime API that is genuinely exercised with buffering, interruption, cancellation, backpressure, latency and concurrency tests.
+9. Run security falsification and packaging tests, request independent review, confirm mandatory CI policy and complete dependent PRs.
 
-The upstream third-party inventory identifies GTCRN speech enhancement as an optional ONNX asset used with sherpa-onnx and provides an MIT license notice (copyright Rong Xiaobin, 2024). This is promising for a separately reviewed optional adapter, but the exact asset revision/hash, inference I/O contract, and paired ASR improvement remain unverified. Keep original audio immutable and evaluate before/after WER/CER and latency.
+Do not mark the model accepted, the subsystem operational, or the release gate complete until real local inference and every required privacy, security, application and CI gate has reproducible evidence.
 
-CPM-o Desktop itself is Apache-2.0, but its third-party inventory explicitly distinguishes project code from third-party assets/dependencies with separate licenses. Do not copy assets or dependencies based only on the repository's top-level Apache-2.0 license.
+### Latest CI test finding
 
-Additional upstream references:
-- https://github.com/OpenBMB/CPM-o-Desktop/blob/main/docs/architecture.md
-- https://github.com/OpenBMB/CPM-o-Desktop/blob/main/docs/multiplatform.md
-- https://github.com/OpenBMB/CPM-o-Desktop/blob/main/THIRD-PARTY.md
-
-These findings are static documentation review only; upstream source code has not been executed or imported.
+The full Python 3.11/3.12 suites in runs 52699148816 and 52699354948 executed 68 tests each and failed only in the new CMake ordering assertion. The CMake file did contain the source-property block before the actual command; the test's first substring search matched the words "before add_subdirectory" in a comment. The test now searches for the literal newline-prefixed command and asserts the explicit upstream DIRECTORY scope. This is a test assertion correction, not an additional application failure. The corrected full suite and runtime build still require a new run.
