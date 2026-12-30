@@ -12,9 +12,9 @@ This document supersedes the earlier integration-contract snapshot where reposit
 
 ## 1. Current GitHub state
 
-At reconciliation, Hearings `main` was:
+At initial reconciliation, Hearings `main` was `5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`. PR #12 was subsequently merged by the repository owner. Current main is `5c3d2af92e42717945a7c5895ea63e48bb9ce987`.
 
-`5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`
+PR #13 was merged into the stacked development branch after PR #12 had already merged. Its merge commit `e4ea9a4e5febe90538a4bc2aa0e1bef5780fba0c` is not an ancestor of current main. The runtime adapter and follow-up build fixes therefore still require a new PR against current main.
 
 The existing PR #7, #8, #9 and #10 work was merged into stacked development branches, not directly into `main`. The PR #1 consent work had landed on `main`, but was absent from the stacked integration branch. That security regression was restored on the integration branch: server-side consent enforcement, Origin/Host checks, bounded request validation, no-store/nosniff headers, browser acknowledgement, and discard/cancellation on consent withdrawal.
 
@@ -22,7 +22,7 @@ The existing PR #7, #8, #9 and #10 work was merged into stacked development bran
 - [PR #12](https://github.com/ljrseals-dev/5-Senses-hearings/pull/12) is the clean mainline consolidation, based directly on the reconciled `main` SHA. It remains draft pending independent review and required-check confirmation.
 - PR #12 head at creation: `39f0d178c6e5b70f4bbe265e9e13672e34e1599f`.
 - PR #12 GitHub Actions run `52695883386`: completed successfully for Python 3.11 and 3.12. Both jobs built the wheel/source archive, installed the wheel, checked installed package resources and ran the full test suite.
-- The current runtime/adapter implementation branch is `5sh/minicpm-o55-runtime-adapter-006`; its code and dedicated runtime-build workflow have not yet been compiled or run.
+- The current runtime/adapter implementation branch is `5sh/minicpm-o55-runtime-adapter-006`; its code is written and a first build attempt was executed, but compilation has not succeeded.
 - GitHub branch-protection details were not readable by the integration (HTTP 403). Do not infer that mandatory checks are absent or satisfied from that failure.
 
 Prompt-Playbook-Pro PR #2 is merged in its development history. Prompt-Playbook-Pro PR #1 remains open/draft. No runtime dependency on Prompt-Playbook-Pro is introduced.
@@ -84,7 +84,12 @@ bash scripts/build_minicpm_o_runtime.sh
 
 The script clones the runtime source if absent, checks out the exact immutable commit, initializes pinned submodules, refuses to reset an existing wrong or dirty checkout, and builds the upstream `llama-omni-cli` plus the Hearings API wrapper with generic Linux CPU settings. It does not download model weights. It records the runtime source commit, binary SHA-256, build profile, compiler, CMake version and an unsigned local build record beside the wrapper binary.
 
-The GitHub Actions workflow is designed to compile both targets and run CLI help checks without downloading model weights. Until its run completes successfully, runtime build status remains `WRITTEN — NOT COMPILED/RUN`.
+The GitHub Actions workflow compiles both targets and runs CLI help checks without downloading model weights. Two build issues have been found so far:
+
+1. The first configure/build attempt had no `llama-omni-cli` target because the upstream project is added as a subdirectory and `LLAMA_BUILD_COMMON` defaults to OFF when `LLAMA_STANDALONE=OFF`. The integration now explicitly enables both `LLAMA_BUILD_COMMON` and `LLAMA_BUILD_TOOLS`.
+2. With those options enabled, run `52697730525` compiled GGML and began compiling llama, then failed at `src/llama-model-loader.cpp:517` with GCC's `duplicate explicit instantiation` error for `std::array<unsigned int, 512>`. The compiler explicitly suggested `-fpermissive`.
+
+The current follow-up scopes `-fpermissive` to that one upstream translation unit only when using GNU C++; it does not relax compiler diagnostics for the rest of the runtime or Hearings wrapper. The upstream source is not modified. The build sidecar records this compatibility workaround. This is a narrowly scoped compiler compatibility measure, not a source patch or proof that the runtime works. The corrected build has not yet completed, so runtime status remains `WRITTEN — NOT COMPILED/RUN`.
 
 The build record is intentionally marked `LOCAL_UNSIGNED_BUILD_RECORD`; it is not a signed provenance attestation. The adapter checks the binary hash and confirms that the referenced source checkout is clean and at the pinned commit.
 
@@ -149,9 +154,9 @@ The declared model artifact set alone is 22.97 GiB. This environment cannot cred
 
 Current evidence state:
 
-- Software consolidation PR #12: `TESTED — WITH RECORDED RESULTS` for its Python 3.11/3.12 CI run.
+- Software consolidation PR #12: merged to main after Python 3.11/3.12 CI run `52695883386` succeeded. Independent review and branch-protection details were not verified.
 - MiniCPM-o manifest and adapter code: `WRITTEN — NOT COMPILED/RUN`.
-- Pinned Linux runtime build: pending dedicated GitHub Actions evidence.
+- Pinned Linux runtime build: first build run `52697730525` failed at the upstream duplicate-instantiation diagnostic; scoped workaround is written, corrected build pending.
 - Local model artifacts: absent; expected hashes are not actual hashes.
 - Model license: `REVIEW_REQUIRED`.
 - Real audio inference: `NOT RUN`.
