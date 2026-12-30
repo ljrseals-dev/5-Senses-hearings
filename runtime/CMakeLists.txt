@@ -28,7 +28,7 @@ add_subdirectory("${LLAMA_OMNI_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/upstream")
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     set_source_files_properties(
         "${LLAMA_OMNI_SOURCE_DIR}/src/llama-model-loader.cpp"
-        DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}"
+        DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}/src"
         PROPERTIES COMPILE_OPTIONS "-fpermissive"
     )
 endif()
