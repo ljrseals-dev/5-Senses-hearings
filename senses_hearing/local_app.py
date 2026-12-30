@@ -15,7 +15,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import HearingMemory
-from .recognition import create_backend
+from .recognition import create_backend, read_pcm16_wav
+from .speaker import OnnxSpeakerEmbedder, SpeakerDiarizer
+from .acoustic import LocalAudioEventClassifier
 from .models.minicpm_o.adapter import (
     MiniCPMOAdapter,
     _hardware_inventory,
@@ -246,6 +248,152 @@ def available_backends() -> list[str]:
     return [name for name, status in backend_statuses().items() if status["available"]]
 
 
+def capability_statuses() -> dict:
+    speaker = {
+        "available": False,
+        "installation_status": "MODEL_MISSING",
+        "reason": "set SENSES_HEARING_SPEAKER_MODEL to a local CAM++-compatible ONNX embedding model",
+        "identity_claims": False,
+    }
+    speaker_value = os.environ.get("SENSES_HEARING_SPEAKER_MODEL")
+    if speaker_value:
+        path = pathlib.Path(speaker_value).expanduser()
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() != ".onnx":
+            speaker["installation_status"] = "INVALID_MODEL_PATH"
+            speaker["reason"] = "speaker model must be a regular local .onnx file, not a symlink"
+        else:
+            try:
+                import onnxruntime  # noqa: F401
+                speaker.update({
+                    "available": True,
+                    "installation_status": "CONFIGURED_NOT_VALIDATED",
+                    "model_sha256": _sha256(path),
+                    "reason": "local ONNX file configured; embedding architecture is validated only when inference runs",
+                })
+            except ImportError:
+                speaker["installation_status"] = "DEPENDENCY_MISSING"
+                speaker["reason"] = "install optional onnxruntime to enable anonymous speaker clustering"
+
+    acoustic = {
+        "available": False,
+        "installation_status": "MODEL_MISSING",
+        "reason": "set SENSES_HEARING_ACOUSTIC_MODEL to a local safetensors classifier directory",
+    }
+    acoustic_value = os.environ.get("SENSES_HEARING_ACOUSTIC_MODEL")
+    if acoustic_value:
+        path = pathlib.Path(acoustic_value).expanduser()
+        config = path / "config.json"
+        weights = path / "model.safetensors"
+        if path.is_symlink() or not path.is_dir() or config.is_symlink() or weights.is_symlink() or not config.is_file() or not weights.is_file():
+            acoustic["installation_status"] = "INVALID_MODEL_PATH"
+            acoustic["reason"] = "acoustic model requires a regular local directory with config.json and model.safetensors"
+        else:
+            try:
+                import torch  # noqa: F401
+                import transformers  # noqa: F401
+                acoustic.update({
+                    "available": True,
+                    "installation_status": "CONFIGURED_NOT_VALIDATED",
+                    "model_hashes": {
+                        "config.json": _sha256(config),
+                        "model.safetensors": _sha256(weights),
+                    },
+                    "reason": "local safetensors model configured; model loading is validated only when inference runs",
+                })
+            except ImportError:
+                acoustic["installation_status"] = "DEPENDENCY_MISSING"
+                acoustic["reason"] = "install optional torch and transformers to enable local acoustic classification"
+    return {
+        "anonymous_speaker_diarization": speaker,
+        "acoustic_event_classification": acoustic,
+    }
+
+
+def attach_speaker_labels(segments: list[dict], clusters: list[dict], *, min_overlap_ratio: float = 0.25) -> list[dict]:
+    """Attach anonymous session-local cluster labels by temporal overlap only."""
+    output = []
+    for segment in segments:
+        item = dict(segment)
+        duration = max(0.0, float(item.get("end", 0.0)) - float(item.get("start", 0.0)))
+        best = None
+        best_ratio = 0.0
+        for cluster in clusters:
+            overlap = max(
+                0.0,
+                min(float(item.get("end", 0.0)), float(cluster.get("end", 0.0)))
+                - max(float(item.get("start", 0.0)), float(cluster.get("start", 0.0))),
+            )
+            ratio = overlap / duration if duration > 0 else 0.0
+            if ratio > best_ratio:
+                best, best_ratio = cluster, ratio
+        if best is not None and best_ratio >= min_overlap_ratio:
+            item["speaker"] = str(best["speaker"])
+            item["speaker_cluster_overlap_ratio"] = best_ratio
+            item["speaker_cluster_raw_similarity"] = best.get("raw_similarity")
+        else:
+            item["speaker"] = "unknown"
+        output.append(item)
+    return output
+
+
+def analyze_audio(path: str | pathlib.Path, *, speaker_enabled: bool = False, acoustic_enabled: bool = False) -> dict:
+    """Run explicitly selected local-only auxiliary analysis; never denoise or identify people."""
+    analysis = {
+        "speaker_segments": [],
+        "acoustic_events": [],
+        "speaker_model_sha256": None,
+        "acoustic_model_hashes": {},
+        "errors": {},
+        "speaker_identity_claims": False,
+    }
+    samples = read_pcm16_wav(path) if speaker_enabled else None
+    if speaker_enabled:
+        model_path = pathlib.Path(os.environ["SENSES_HEARING_SPEAKER_MODEL"]).expanduser()
+        try:
+            embedder = OnnxSpeakerEmbedder(model_path)
+            diarizer = SpeakerDiarizer(embedder)
+            analysis["speaker_segments"] = diarizer.diarize(samples)
+            analysis["speaker_model_sha256"] = _sha256(model_path)
+        except Exception as exc:
+            analysis["errors"]["anonymous_speaker_diarization"] = str(exc)
+    if acoustic_enabled:
+        model_path = pathlib.Path(os.environ["SENSES_HEARING_ACOUSTIC_MODEL"]).expanduser()
+        try:
+            classifier = LocalAudioEventClassifier(model_path, device="cpu")
+            analysis["acoustic_events"] = classifier.classify_wav(path)
+            analysis["acoustic_model_hashes"] = {
+                "config.json": _sha256(model_path / "config.json"),
+                "model.safetensors": _sha256(model_path / "model.safetensors"),
+            }
+        except Exception as exc:
+            analysis["errors"]["acoustic_event_classification"] = str(exc)
+    return analysis
+
+
+def store_acoustic_events(memory: HearingMemory, session: str, analysis: dict) -> int:
+    """Persist acoustic labels as separate inferred records, never as transcripts."""
+    count = 0
+    for event in analysis.get("acoustic_events", []):
+        memory.add({
+            "start": event["start"],
+            "end": event["end"],
+            "text": f"Acoustic event: {event['label']} ({event['category']})",
+            "transcript_kind": "inferred",
+            "speaker": None,
+            "source": "acoustic-classifier",
+            "provenance": {
+                "event_type": "acoustic_event",
+                "label": event["label"],
+                "category": event["category"],
+                "raw_score": event["score"],
+                "model_hashes": analysis.get("acoustic_model_hashes", {}),
+                "preprocessing": "none; GTCRN/noise reduction not applied",
+            },
+        }, session)
+        count += 1
+    return count
+
+
 def recognize_wav(
     path: str,
     backend_name: str,
@@ -328,6 +476,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {
                 "backends": [name for name, status in statuses.items() if status["available"]],
                 "backend_statuses": statuses,
+                "capability_statuses": capability_statuses(),
                 "languages": ["auto", "en", "es", "fr", "de", "it", "pt", "zh", "ja", "ko", "ar", "ru"],
                 "max_seconds": 30,
             })
@@ -436,7 +585,19 @@ class Handler(BaseHTTPRequestHandler):
                 wav = pathlib.Path(folder) / "capture.wav"
                 wav.write_bytes(payload)
                 audio = _audio_info(wav)
+                speaker_enabled = query.get("speaker_diarization", ["0"])[0] == "1"
+                acoustic_enabled = query.get("acoustic_classification", ["0"])[0] == "1"
+                capabilities = capability_statuses()
+                if speaker_enabled and not capabilities["anonymous_speaker_diarization"]["available"]:
+                    return self.reply(503, {"error": capabilities["anonymous_speaker_diarization"]["reason"]})
+                if acoustic_enabled and not capabilities["acoustic_event_classification"]["available"]:
+                    return self.reply(503, {"error": capabilities["acoustic_event_classification"]["reason"]})
                 result = recognize_wav(str(wav), backend, language, cancel_event)
+                analysis = analyze_audio(
+                    wav,
+                    speaker_enabled=speaker_enabled,
+                    acoustic_enabled=acoustic_enabled,
+                )
 
                 if cancel_event.is_set() or result.get("status") == "CANCELLED":
                     return self.reply(409, {"error": "request cancelled; no data stored"})
@@ -493,9 +654,12 @@ class Handler(BaseHTTPRequestHandler):
                             "audio_format": audio["format"],
                         }
                         speaker_uncertainty = {
-                            "status": "unknown",
+                            "status": "anonymous_clusters_only" if analysis["speaker_segments"] else "unknown",
                             "identity_claim": False,
                             "enrollment_authorized": False,
+                            "clusters": analysis["speaker_segments"],
+                            "embedding_model_sha256": analysis["speaker_model_sha256"],
+                            "analysis_errors": analysis["errors"],
                         }
                         run_id = memory.add_model_run(
                             session,
@@ -528,6 +692,7 @@ class Handler(BaseHTTPRequestHandler):
                                 "speaker_uncertainty": speaker_uncertainty,
                             },
                         )
+                        acoustic_records = store_acoustic_events(memory, session, analysis)
                         with ACTIVE_LOCK:
                             entry = ACTIVE_REQUESTS.get(request_id)
                             if entry:
@@ -547,8 +712,19 @@ class Handler(BaseHTTPRequestHandler):
                         "output": output,
                         "transcript_verified": False,
                         "acceptance": acceptance_record,
+                        "speaker_segments": analysis["speaker_segments"],
+                        "acoustic_events": analysis["acoustic_events"],
+                        "acoustic_records_stored": acoustic_records,
+                        "analysis_errors": analysis["errors"],
+                        "speaker_identity_claims": False,
                     })
 
+                if speaker_enabled:
+                    result["speaker_segments"] = analysis["speaker_segments"]
+                    result["segments"] = attach_speaker_labels(result.get("segments", []), analysis["speaker_segments"])
+                result["acoustic_events"] = analysis["acoustic_events"]
+                result["analysis_errors"] = analysis["errors"]
+                result["speaker_identity_claims"] = False
                 if cancel_event.is_set():
                     return self.reply(409, {"error": "request cancelled; no data stored"})
                 session = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
@@ -575,6 +751,7 @@ class Handler(BaseHTTPRequestHandler):
                         if "avg_logprob" in segment:
                             record["raw_confidence"] = segment["avg_logprob"]
                         memory.add(record, session)
+                    acoustic_records = store_acoustic_events(memory, session, analysis)
                     with ACTIVE_LOCK:
                         entry = ACTIVE_REQUESTS.get(request_id)
                         if entry:
@@ -587,7 +764,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 finally:
                     memory.close()
-                return self.reply(200, {"session": session, "backend": backend, **result})
+                return self.reply(200, {"session": session, "backend": backend, "acoustic_records_stored": acoustic_records, **result})
         except (ValueError, KeyError, TypeError) as error:
             return self.reply(400, {"error": str(error)})
         except Exception:
