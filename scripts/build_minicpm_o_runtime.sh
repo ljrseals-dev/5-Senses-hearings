@@ -62,7 +62,12 @@ cmake -S "$REPO_ROOT/runtime" -B "$BUILD_DIR" \
     -DENABLE_TRT_VISION=OFF \
     -DBUILD_SHARED_LIBS=OFF
 
-if grep -q 'CMAKE_CXX_COMPILER_ID:INTERNAL=GNU' "$BUILD_DIR/CMakeCache.txt"; then
+compiler_id_file="$(find "$BUILD_DIR/CMakeFiles" -name CMakeCXXCompiler.cmake -print -quit)"
+if [[ -z "$compiler_id_file" ]]; then
+    echo "CMake did not record a C++ compiler identity." >&2
+    exit 2
+fi
+if grep -q 'set(CMAKE_CXX_COMPILER_ID "GNU")' "$compiler_id_file"; then
     python3 - "$BUILD_DIR/compile_commands.json" <<'PY'
 import json
 import sys
@@ -141,7 +146,7 @@ data = {
     "attestation_level": "LOCAL_UNSIGNED_BUILD_RECORD",
     "model_weights_downloaded": False,
     "compatibility_workarounds": [
-        "GNU C++ only: -fpermissive scoped to upstream src/llama-model-loader.cpp for duplicate explicit template instantiation at pinned revision"
+        "GNU C++ only: -fpermissive set through CMake DIRECTORY scope for upstream src/llama-model-loader.cpp; compile_commands.json preflight verifies the flag"
     ],
 }
 manifest_path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
