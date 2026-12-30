@@ -19,7 +19,7 @@ class LocalAppTests(unittest.TestCase):
             previous_root = local_app.ROOT
             local_app.ROOT = Path(folder)
             server = ThreadingHTTPServer(("127.0.0.1", 0), local_app.Handler)
-            thread = __import__("threading").Thread(target=server.serve_forever, daemon=True)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             base = f"http://127.0.0.1:{server.server_address[1]}"
             try:
