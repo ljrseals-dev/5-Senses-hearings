@@ -187,3 +187,7 @@ The remaining work is implementation, not another design exercise:
 9. Run security falsification and packaging tests, request independent review, confirm mandatory CI policy and complete dependent PRs.
 
 Do not mark the model accepted, the subsystem operational, or the release gate complete until real local inference and every required privacy, security, application and CI gate has reproducible evidence.
+
+### Latest CI test finding
+
+The full Python 3.11/3.12 suite in run 52699148816 executed 68 tests per interpreter. All tests passed except the new build-configuration assertion: the CMake file in that run did not contain the GCC source-property block. This confirmed the intended CMake edit had not been included in that branch snapshot. The current branch now contains the block before add_subdirectory, and the test asserts that ordering. The corrected full suite and runtime build still require a new run.
