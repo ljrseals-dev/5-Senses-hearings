@@ -5,27 +5,27 @@
 **Prompt engineering:** `ljrseals-dev/Prompt-Playbook-Pro`  
 **Reference platform:** Linux  
 **Architecture:** OS-agnostic adapter contract; platform-specific build and isolation modules  
-**Current implementation classification:** `WRITTEN — NOT COMPILED/RUN`  
+**Current implementation classification:** `COMPILED — NOT FUNCTIONALLY VERIFIED`  
 **Real-model acceptance:** `BLOCKED — EVIDENCE PROVIDED`
 
 This document supersedes the earlier integration-contract snapshot where repository state, PR status, model revision and runtime selection were still unresolved. It records the actual execution findings without claiming a completed model run.
 
 ## 1. Current GitHub state
 
-At initial reconciliation, Hearings `main` was `5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`. PR #12 was subsequently merged by the repository owner. Current main is `806618ef8b51da8adacbc2f418c182af9aa6a389` (including a revert commit that restores the pre-execution test file after an accidental direct-to-main update; the intended test changes remain only on the feature branch).
+At initial reconciliation, Hearings `main` was `5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`. PR #12 was subsequently merged by the repository owner. Current main is `46e2812450e48573e3ac6270189b694cc0c72a40`; its Git tree is identical to `806618ef8b51da8adacbc2f418c182af9aa6a389`. Two accidental direct-to-main updates were reverted without force-pushing: `0ca0d5604490171dce31973f6754da5814448c6d` was reverted by `806618ef8b51da8adacbc2f418c182af9aa6a389`; `6327c15772fe6376ac43da55d0edc020da68b4fa`, `31c53ee50ce48deaba5804c52d60039798ed22f1` and `88869014a036bca1314b6587824b49a02d2e2a75` were reverted by `46e2812450e48573e3ac6270189b694cc0c72a40`. The current main tree contains none of those feature-only changes.
 
 PR #13 was merged into the stacked development branch after PR #12 had already merged. Its merge commit `e4ea9a4e5febe90538a4bc2aa0e1bef5780fba0c` is not an ancestor of current main. The runtime adapter and follow-up build fixes therefore still require a new PR against current main.
 
-The existing PR #7, #8, #9 and #10 work was merged into stacked development branches, not directly into `main`. The PR #1 consent work had landed on `main`, but was absent from the stacked integration branch. That security regression was restored on the integration branch: server-side consent enforcement, Origin/Host checks, bounded request validation, no-store/nosniff headers, browser acknowledgement, and discard/cancellation on consent withdrawal.
+PR #7, #9 and #10 are now merged into `main`; PR #8's integration contract was incorporated into PR #7's development history. PR #12 also merged into `main` and consolidated the existing acceptance/manifest/registry work. PR #13's merge commit remains only in the stacked development history, not in current main. The PR #1 consent work had landed on `main`, but was absent from the earlier stacked integration branch. Server-side consent enforcement, Origin/Host checks, bounded request validation, no-store/nosniff headers, browser acknowledgement and discard/cancellation on consent withdrawal were restored in the current runtime/application PR stack.
 
 - [PR #11](https://github.com/ljrseals-dev/5-Senses-hearings/pull/11) was closed as superseded; its branch is retained.
-- [PR #12](https://github.com/ljrseals-dev/5-Senses-hearings/pull/12) is the clean mainline consolidation, based directly on the reconciled `main` SHA. It remains draft pending independent review and required-check confirmation.
+- [PR #12](https://github.com/ljrseals-dev/5-Senses-hearings/pull/12) merged to main after successful Python 3.11/3.12 CI run `52695883386`.
 - PR #12 head at creation: `39f0d178c6e5b70f4bbe265e9e13672e34e1599f`.
 - PR #12 GitHub Actions run `52695883386`: completed successfully for Python 3.11 and 3.12. Both jobs built the wheel/source archive, installed the wheel, checked installed package resources and ran the full test suite.
-- The current runtime/adapter implementation branch is `5sh/minicpm-o55-runtime-adapter-006`; its code is written and a first build attempt was executed, but compilation has not succeeded.
+- The current runtime/adapter PR is [PR #23](https://github.com/ljrseals-dev/5-Senses-hearings/pull/23), branch `5sh/minicpm-o55-runtime-mainline-023`.
 - GitHub branch-protection details were not readable by the integration (HTTP 403). Do not infer that mandatory checks are absent or satisfied from that failure.
 
-Prompt-Playbook-Pro PR #2 is merged in its development history. Prompt-Playbook-Pro PR #1 remains open/draft. No runtime dependency on Prompt-Playbook-Pro is introduced.
+Prompt-Playbook-Pro PR #2 is merged in its development history; its current execution update is [PR #3](https://github.com/ljrseals-dev/Prompt-Playbook-Pro/pull/3), still draft. No runtime dependency on Prompt-Playbook-Pro is introduced.
 
 ## 2. Immutable model and runtime records
 
@@ -74,7 +74,7 @@ The Linux CPU reference build is implemented in:
 - `runtime/CMakeLists.txt`
 - `runtime/omni_text_cli.cpp`
 - `scripts/build_minicpm_o_runtime.sh`
-- `.github/workflows/minicpm-o-runtime-build.yml`
+- `.github/workflows/offline-recognition.yml` (MiniCPM-specific runtime build job)
 
 Build command:
 
@@ -84,12 +84,22 @@ bash scripts/build_minicpm_o_runtime.sh
 
 The script clones the runtime source if absent, checks out the exact immutable commit, initializes pinned submodules, refuses to reset an existing wrong or dirty checkout, and builds the upstream `llama-omni-cli` plus the Hearings API wrapper with generic Linux CPU settings. It does not download model weights. It records the runtime source commit, binary SHA-256, build profile, compiler, CMake version and an unsigned local build record beside the wrapper binary.
 
-The GitHub Actions workflow compiles both targets and runs CLI help checks without downloading model weights. Two build issues have been found so far:
+The GitHub Actions workflow compiles both targets and runs CLI help checks without downloading model weights. The current build passed in run `52700543439` (PR #23); the earlier build issues and their fixes are recorded below:
 
 1. The first configure/build attempt had no `llama-omni-cli` target because the upstream project is added as a subdirectory and `LLAMA_BUILD_COMMON` defaults to OFF when `LLAMA_STANDALONE=OFF`. The integration now explicitly enables both `LLAMA_BUILD_COMMON` and `LLAMA_BUILD_TOOLS`.
 2. With those options enabled, run `52697730525` compiled GGML and began compiling llama, then failed at `src/llama-model-loader.cpp:517` with GCC's `duplicate explicit instantiation` error for `std::array<unsigned int, 512>`. The compiler explicitly suggested `-fpermissive`.
 
-Two CMake scoping attempts failed to apply the compiler option. Setting the source property in the parent before `add_subdirectory` did not affect the child target; CI run `52699354955` still failed at the duplicate instantiation. The first compile-command preflight also silently skipped because the compiler ID was not present in the CMake cache key the script expected. The current fix uses CMake's explicit `DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}"` argument after `add_subdirectory` to set the property in the upstream source directory itself. The build script now reads `CMakeCXXCompiler.cmake` to identify GNU C++, then requires exactly one `src/llama-model-loader.cpp` entry in `compile_commands.json` with `-fpermissive`; otherwise it exits before compilation. The flag is not applied to other upstream translation units or the Hearings wrapper. Upstream source remains unchanged. The corrected build has not yet completed, so runtime status remains `WRITTEN — NOT COMPILED/RUN`.
+Two earlier CMake scoping attempts failed to apply the compiler option. Setting the source property in the parent before `add_subdirectory` did not affect the child target; a later root-directory scope also did not affect the `src` directory that adds the loader to the `llama` target. The final fix uses CMake's explicit `DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}/src"` argument after `add_subdirectory`. The build script identifies GNU C++ from `CMakeCXXCompiler.cmake` and requires exactly one `src/llama-model-loader.cpp` entry in `compile_commands.json` with `-fpermissive`; the preflight printed `upstream_gcc_compatibility_flag=VERIFIED` in run `52700543439`. The flag is not applied to other upstream translation units or the Hearings wrapper. Upstream source remains unchanged. The duplicate-instantiation diagnostic was demoted only for that one translation unit; the pinned upstream source was not patched.
+
+**Successful build evidence (run `52700543439`):**
+- Ubuntu 24.04 Linux x86_64; GCC 13.3.0; CMake 3.31.6.
+- Both `llama-omni-cli` and `senses-hearing-omni-cli` compiled.
+- Both CLI `--help` commands executed successfully.
+- The sidecar confirms runtime revision `151327f1755f0f63c5dd5e3b7ad1245d160ae09f` and `model_weights_downloaded=false`.
+- GitHub Actions artifact `minicpm-o-5.5-linux-cpu-runtime`: ID `18220675766`, size 6,776,917 bytes, SHA-256 `e0a0d7e0189fed621ae27073443177d05b6e9933b9de6dff24ee12b969ce1b52`. Expires 2027-01-06.
+- Classification: `COMPILED — NOT FUNCTIONALLY VERIFIED`; no model weights were present and no inference was run.
+
+The build emitted upstream warnings, including an infinite-recursion warning in the unused `token2wav-impl.cpp` path and unused-variable warnings. The Hearings wrapper explicitly disables TTS and vision; the TTS path was not exercised. The upstream CLI help exposes `--o5`, but its examples and README still reference 4.5 model filenames. This version/documentation mismatch remains a review item.
 
 The build record is intentionally marked `LOCAL_UNSIGNED_BUILD_RECORD`; it is not a signed provenance attestation. The adapter checks the binary hash and confirms that the referenced source checkout is clean and at the pinned commit.
 
@@ -155,8 +165,8 @@ The declared model artifact set alone is 22.97 GiB. This environment cannot cred
 Current evidence state:
 
 - Software consolidation PR #12: merged to main after Python 3.11/3.12 CI run `52695883386` succeeded. Independent review and branch-protection details were not verified.
-- MiniCPM-o manifest and adapter code: `WRITTEN — NOT COMPILED/RUN`.
-- Pinned Linux runtime build: run `52697730525` failed because the source-file workaround was not yet in place; run `52698368744` confirmed the post-add_subdirectory property did not apply. The current inherited-scope fix and compile-command preflight are written; corrected build pending.
+- MiniCPM-o manifest and adapter code: `COMPILED — NOT FUNCTIONALLY VERIFIED`; software unit tests pass and the pinned runtime/wrapper compile.
+- Pinned Linux runtime build: `TESTED — WITH RECORDED RESULTS` in run `52700543439`; both binaries and CLI help checks passed. Artifact ID `18220675766` records the output.
 - Local model artifacts: absent; expected hashes are not actual hashes.
 - Model license: `REVIEW_REQUIRED`.
 - Real audio inference: `NOT RUN`.
@@ -164,8 +174,9 @@ Current evidence state:
 - Peak model memory and latency: `NOT MEASURED`.
 - OS-level network denial: implemented as a gate, but `NOT RUN` in this environment.
 - Streaming/full duplex: `NOT IMPLEMENTED`; no streaming capability is claimed.
-- SQLite MiniCPM output provenance, retention/deletion propagation and consent-withdrawal tests: not yet implemented.
-- Application backend selector/progress/cancellation UI: not yet implemented.
+- SQLite MiniCPM output provenance, retention/deletion propagation and consent-withdrawal UI/tests: implemented in PR #24; Python 3.11/3.12 tests and dependent runtime build passed in run `52700298175`. Real MiniCPM app inference remains blocked by absent model artifacts/license approval.
+- Application backend selector, installation/acceptance status, cancellation and privacy UI: implemented in PR #24; not yet functionally exercised with real model inference.
+- Optional anonymous speaker clustering and acoustic event classification: implemented in PR #25; full Python 3.11/3.12 tests and dependent runtime build passed in run `52700981117`; artifact ID `18221060150`, SHA-256 `f887669cfa0626a9aaae806d1de64f1a710ac519f060468ce0e24286457f25ac`. No actual CAM++ or acoustic model files were supplied.
 - Security falsification against a loaded real model: not run.
 - Independent reviewer: not yet recorded.
 - Apple Cider: availability was not established; no autonomous-agent execution is claimed.
@@ -176,18 +187,29 @@ The existing Whisper backend remains separate and its software CI passed in the 
 
 The remaining work is implementation, not another design exercise:
 
-1. Complete and review the runtime build workflow; fix any actual compiler/linker failures.
-2. Obtain an approved Linux host with adequate RAM, disk and optional accelerator capacity.
+1. Complete independent review and merge PR #23, #24 and #25 only after all required checks are green; do not merge merely because software CI and the runtime build pass.
+2. Obtain an approved Linux host with adequate RAM, disk and optional accelerator capacity; the current 5.8 GiB RAM / 30 GiB free-disk environment cannot establish 35B-A3B model compatibility.
 3. Complete per-file license review and explicitly approve or reject the model manifest.
 4. Acquire the ten approved artifacts from the pinned upstream revision; record actual sizes and hashes.
-5. Run the wrapper against real audio under verified network denial; preserve raw output, runtime/build identity, hardware, memory, latency and RTF.
+5. Run genuine local audio inference under OS-level network denial; preserve output, runtime/build identity, hardware, memory, latency and RTF.
 6. Build the multilingual/noisy/multi-speaker/environmental corpus and compare with Faster-Whisper, reference transcripts and the independent acoustic classifier. Compute WER/CER only for transcript outputs with valid references.
-7. Complete speaker uncertainty, anonymous clustering, consent, SQLite provenance, retention/deletion and application integration.
+7. Run real CAM++-compatible speaker embeddings and acoustic classification with approved local model files; preserve anonymous labels and explicit enrollment consent. Evaluate GTCRN separately and measure preprocessing effects instead of assuming improvement.
 8. Evaluate streaming/full-duplex only against a runtime API that is genuinely exercised with buffering, interruption, cancellation, backpressure, latency and concurrency tests.
-9. Run security falsification and packaging tests, request independent review, confirm mandatory CI policy and complete dependent PRs.
+9. Run the full security falsification, privacy/deletion, packaging and application acceptance suites; request independent review and confirm branch-protection requirements.
 
 Do not mark the model accepted, the subsystem operational, or the release gate complete until real local inference and every required privacy, security, application and CI gate has reproducible evidence.
 
 ### Latest CI test finding
 
-The full Python 3.11/3.12 suites in runs 52699148816 and 52699354948 executed 68 tests each and failed only in the new CMake ordering assertion. The CMake file did contain the source-property block before the actual command; the test's first substring search matched the words "before add_subdirectory" in a comment. The test now searches for the literal newline-prefixed command and asserts the explicit upstream DIRECTORY scope. This is a test assertion correction, not an additional application failure. The corrected full suite and runtime build still require a new run.
+The full Python 3.11/3.12 suites in runs 52699148816 and 52699354948 failed only because the CMake ordering test matched the words "before add_subdirectory" in a comment. The assertion was corrected to target the actual command. Later, run `52700027761` passed both Python suites but caught the root-directory compiler option not reaching the upstream `src` directory. The current explicit `DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}/src"` fix passed compile-command preflight and runtime build in run `52700543439`.
+
+### Current mainline PRs and latest CI
+
+- Runtime/adapter: PR #23 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/23
+- SQLite/privacy/application: PR #24 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/24
+- Speaker/acoustic integration: PR #25 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/25
+- PR #23 full Python 3.11/3.12 suites and Linux runtime build passed in run `52700543439`; artifact ID `18220675766`, SHA-256 `e0a0d7e0189fed621ae27073443177d05b6e9933b9de6dff24ee12b969ce1b52`.
+- PR #24 full Python 3.11/3.12 suites and dependent runtime build passed in run `52700298175`.
+- PR #25 full Python 3.11/3.12 suites and dependent runtime build passed in run `52700981117`; artifact ID `18221060150`, SHA-256 `f887669cfa0626a9aaae806d1de64f1a710ac519f060468ce0e24286457f25ac`.
+- Prompt-Playbook-Pro execution update: PR #3 — https://github.com/ljrseals-dev/Prompt-Playbook-Pro/pull/3.
+- Apple Cider was not available in the execution surface; GitHub repository/CI operations were used directly. No autonomous agents are claimed.
