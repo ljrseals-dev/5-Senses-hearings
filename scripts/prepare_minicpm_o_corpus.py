@@ -61,17 +61,36 @@ def load_fixtures() -> list[dict]:
     return fixtures
 
 
+def safe_target_path(output_dir: Path, audio_file: str) -> Path:
+    root = output_dir.resolve()
+    relative = safe_relative_path(audio_file)
+    current = root
+    for part in relative.parts[:-1]:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"symlink directory rejected in corpus path: {current}")
+        current.mkdir(exist_ok=True)
+        if not current.resolve().is_relative_to(root):
+            raise ValueError(f"corpus path escapes output directory: {audio_file}")
+    target = current / relative.name
+    if target.is_symlink() or not target.resolve().is_relative_to(root):
+        raise ValueError(f"symlink/path escape rejected in corpus target: {target}")
+    return target
+
+
 def download_fixture(audio_file: str, output_dir: Path) -> dict:
     relative = safe_relative_path(audio_file)
-    target = output_dir / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
+    target = safe_target_path(output_dir, audio_file)
     url = f"https://huggingface.co/datasets/{DATASET_REPO}/resolve/{DATASET_REVISION}/{relative.as_posix()}"
     request = urllib.request.Request(url, headers={"User-Agent": "5-Senses-Hearings-Corpus/1.0"})
     temporary = target.with_suffix(target.suffix + ".part")
+    if temporary.is_symlink():
+        raise ValueError(f"symlink temporary file rejected: {temporary}")
+    temporary.unlink(missing_ok=True)
     digest = hashlib.sha256()
     size = 0
     try:
-        with urllib.request.urlopen(request, timeout=90) as response, temporary.open("wb") as out:
+        with urllib.request.urlopen(request, timeout=90) as response, temporary.open("xb") as out:
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
@@ -237,12 +256,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.offline:
         if not acquisition_path.is_file():
             raise SystemExit(f"BLOCKED: {acquisition_path} is missing; run with --download on a network-enabled host")
+        if acquisition_path.is_symlink():
+            raise SystemExit("FAILED: acquisition.json must not be a symlink")
         prior = json.loads(acquisition_path.read_text(encoding="utf-8"))
         if prior.get("dataset_revision") != DATASET_REVISION:
             raise SystemExit("BLOCKED: acquisition record revision does not match the pinned dataset revision")
         for fixture in fixtures:
             rel = safe_relative_path(fixture["audio_file"])
-            path = output_dir / rel
+            path = safe_target_path(output_dir, rel.as_posix())
             recorded = prior.get("files", {}).get(rel.as_posix())
             if not path.is_file() or path.is_symlink() or not recorded:
                 raise SystemExit(f"BLOCKED: missing audio or acquisition record for {rel}")
