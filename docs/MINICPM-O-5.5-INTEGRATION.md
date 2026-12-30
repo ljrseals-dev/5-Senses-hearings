@@ -12,7 +12,7 @@ This document supersedes the earlier integration-contract snapshot where reposit
 
 ## 1. Current GitHub state
 
-At initial reconciliation, Hearings `main` was `5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`. PR #12 was subsequently merged by the repository owner. Current main is `806618ef8b51da8adacbc2f418c182af9aa6a389` (including a revert commit that restores the pre-execution test file after an accidental direct-to-main update; the intended test changes remain only on the feature branch).
+At initial reconciliation, Hearings `main` was `5797a0262f8e41dbb6ce27572a9f5b2d0469c2da`. PR #12 was subsequently merged by the repository owner. Current main is `46e2812450e48573e3ac6270189b694cc0c72a40`; its Git tree is identical to `806618ef8b51da8adacbc2f418c182af9aa6a389`. Two accidental direct-to-main updates were reverted without force-pushing: `0ca0d5604490171dce31973f6754da5814448c6d` was reverted by `806618ef8b51da8adacbc2f418c182af9aa6a389`; `6327c15772fe6376ac43da55d0edc020da68b4fa`, `31c53ee50ce48deaba5804c52d60039798ed22f1` and `88869014a036bca1314b6587824b49a02d2e2a75` were reverted by `46e2812450e48573e3ac6270189b694cc0c72a40`. The current main tree contains none of those feature-only changes.
 
 PR #13 was merged into the stacked development branch after PR #12 had already merged. Its merge commit `e4ea9a4e5febe90538a4bc2aa0e1bef5780fba0c` is not an ancestor of current main. The runtime adapter and follow-up build fixes therefore still require a new PR against current main.
 
@@ -191,3 +191,11 @@ Do not mark the model accepted, the subsystem operational, or the release gate c
 ### Latest CI test finding
 
 The full Python 3.11/3.12 suites in runs 52699148816 and 52699354948 executed 68 tests each and failed only in the new CMake ordering assertion. The CMake file did contain the source-property block before the actual command; the test's first substring search matched the words "before add_subdirectory" in a comment. The test now searches for the literal newline-prefixed command and asserts the explicit upstream DIRECTORY scope. This is a test assertion correction, not an additional application failure. The corrected full suite and runtime build still require a new run.
+
+### Current mainline PRs and latest CI
+
+- Runtime/adapter: PR #23 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/23
+- SQLite/privacy/application: PR #24 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/24
+- PR #23 full Python 3.11 and 3.12 suites passed in run 52700233239. Its Linux runtime build job is still in progress.
+- PR #24 full Python 3.11 suite passed; Python 3.12 and the dependent runtime build were still running at the latest check.
+- Apple Cider was not available in the execution surface; GitHub repository/CI operations were used directly. No autonomous agents are claimed.
