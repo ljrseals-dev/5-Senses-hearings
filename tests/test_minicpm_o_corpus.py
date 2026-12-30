@@ -7,6 +7,8 @@ from scripts.prepare_minicpm_o_corpus import (
     FIXTURES_DIR,
     generate_synthetic_assets,
     load_fixtures,
+    safe_relative_path,
+    safe_target_path,
     read_pcm16_wav,
     sha256_file,
     write_pcm16_wav,
@@ -74,9 +76,22 @@ class MiniCPMOAudioCorpusTests(unittest.TestCase):
         self.assertTrue(FIXTURES_DIR.is_dir())
 
     def test_audio_path_traversal_is_rejected(self):
-        from scripts.prepare_minicpm_o_corpus import safe_relative_path
         with self.assertRaises(ValueError):
             safe_relative_path("../outside.wav")
+
+    def test_symlink_directory_escape_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "corpus"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            link = root / "en"
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation unavailable")
+            with self.assertRaises(ValueError):
+                safe_target_path(root, "en/audio.wav")
 
 
 if __name__ == "__main__":
