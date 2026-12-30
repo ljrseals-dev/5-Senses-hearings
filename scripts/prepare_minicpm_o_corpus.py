@@ -100,7 +100,7 @@ def read_pcm16_wav(path: Path) -> list[float]:
 
 def write_pcm16_wav(path: Path, samples: list[float], sample_rate: int = SAMPLE_RATE) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    values = array.array("h", (max(-32768, min(32767, int(max(-1.0, min(1.0, x)) * 32767)) for x in samples))
+    values = array.array("h", (int(max(-1.0, min(1.0, x)) * 32767) for x in samples))
     if sys.byteorder != "little":
         values.byteswap()
     with wave.open(str(path), "wb") as wav:
@@ -249,7 +249,14 @@ def main(argv: list[str] | None = None) -> int:
             actual = {"bytes": path.stat().st_size, "sha256": sha256_file(path)}
             if actual != {"bytes": recorded["bytes"], "sha256": recorded["sha256"]}:
                 raise SystemExit(f"FAILED: audio hash/size mismatch for {rel}")
+        if args.augment_synthetic:
+            base = output_dir / "en" / "ami_en2001b_1993_2020.wav"
+            second = output_dir / "en" / "fleurs_en_test_18066939864018796519.wav"
+            prior["synthetic"] = generate_synthetic_assets(output_dir, base, second, args.seed)
+            prior["synthetic_generated_utc"] = datetime.now(timezone.utc).isoformat()
+            acquisition_path.write_text(json.dumps(prior, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
         print(f"VERIFIED_OFFLINE: {len(fixtures)} real-audio fixtures; revision={DATASET_REVISION}")
+        print(f"synthetic_fixture_count={len(prior.get('synthetic', []))}")
         return 0
 
     for fixture in fixtures:
