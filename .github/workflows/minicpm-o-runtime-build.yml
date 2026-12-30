@@ -3,14 +3,7 @@ name: minicpm-o-pinned-runtime-build
 on:
   push:
     branches:
-      - "5sh/**"
-    paths:
-      - "runtime/**"
-      - "scripts/build_minicpm_o_runtime.sh"
-      - "senses_hearing/models/minicpm_o/**"
-      - "senses_hearing/acceptance.py"
-      - "tests/test_minicpm_o.py"
-      - ".github/workflows/minicpm-o-runtime-build.yml"
+      - "5sh/minicpm-o55-runtime-adapter-006"
   pull_request:
     branches:
       - main
