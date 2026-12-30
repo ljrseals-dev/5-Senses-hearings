@@ -76,3 +76,7 @@ consent-gated recording, backend/language selection, session browsing, search,
 JSONL export and deletion. The local model registry requires pinned revisions,
 licenses, provenance and caller-supplied SHA-256 checksums; it rejects pickle
 artifacts and never downloads models. See docs/LOCAL_APP_AND_MODELS.md.
+
+## Real model acceptance
+
+See [real model acceptance](docs/REAL_MODEL_ACCEPTANCE.md) for the offline inference command and report format. See [Prompt-Playbook-Pro integration](docs/PROMPT_PLAYBOOK_INTEGRATION.md) for the reusable engineering prompts. Model artifacts are not bundled; no capability is accepted without local model provenance, hashes and actual inference evidence.
