@@ -1,0 +1,2 @@
+# Optional local ONNX speaker embeddings; no pickle-based model loading.
+onnxruntime>=1.19,<2
