@@ -3,7 +3,7 @@ name: minicpm-o-pinned-runtime-build
 on:
   push:
     branches:
-      - "5sh/minicpm-o55-runtime-adapter-006"
+      - "5sh/**"
   pull_request:
     branches:
       - main
