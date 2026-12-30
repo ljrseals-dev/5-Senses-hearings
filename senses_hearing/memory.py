@@ -199,17 +199,17 @@ class HearingMemory:
             ("transcript_kind", transcript_kind), ("language", language),
         ):
             if value is not None:
-                clauses.append(f"hearing_fts.{column}=?")
+                clauses.append(f"f.{column}=?")
                 args.append(value)
         if start is not None:
             if not math.isfinite(float(start)):
                 raise ValueError("start filter must be finite")
-            clauses.append("CAST(hearing_fts.end AS REAL)>=?")
+            clauses.append("CAST(f.end AS REAL)>=?")
             args.append(float(start))
         if end is not None:
             if not math.isfinite(float(end)):
                 raise ValueError("end filter must be finite")
-            clauses.append("CAST(hearing_fts.start AS REAL)<=?")
+            clauses.append("CAST(f.start AS REAL)<=?")
             args.append(float(end))
         args.append(limit)
         rows = self.db.execute(
@@ -217,7 +217,7 @@ class HearingMemory:
                       s.end_seconds AS end, s.speaker, s.text, s.transcript_kind,
                       s.language, s.raw_confidence, s.source, s.provenance_json
                FROM hearing_fts f JOIN hearing_segments s ON s.id=f.rowid
-               WHERE """ + " AND ".join(clauses) + " ORDER BY rank LIMIT ?", args
+               WHERE """ + " AND ".join(clauses) + " ORDER BY f.rank LIMIT ?", args
         ).fetchall()
         results = []
         for row in rows:
