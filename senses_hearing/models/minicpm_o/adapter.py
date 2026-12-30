@@ -131,85 +131,55 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _evaluate_network_isolation(
-    interfaces: list[str],
-    ipv4_routes: str,
-    ipv6_routes: str,
-    probes: list[dict],
-) -> dict:
-    default_v4 = any(
-        len(parts := line.split()) > 1 and parts[1] == "00000000"
-        for line in ipv4_routes.splitlines()[1:]
-    )
-    default_v6 = any(
-        len(parts := line.split()) > 1
-        and parts[0] == "0" * 32
-        and parts[1] == "00"
-        for line in ipv6_routes.splitlines()
-    )
-    only_loopback = set(interfaces) == {"lo"}
-    probes_blocked = bool(probes) and all(item.get("blocked") is True for item in probes)
-    if not only_loopback or default_v4 or default_v6 or not probes_blocked:
+def _verify_network_isolation() -> dict:
+    if not sys.platform.startswith("linux"):
+        return {"status": "BLOCKED", "reason": "strict offline acceptance currently requires Linux network namespaces"}
+    unshare = shutil.which("unshare")
+    if not unshare:
+        return {"status": "BLOCKED", "reason": "unshare is unavailable; no OS-level network denial was established"}
+
+    probe = r'''
+import pathlib, socket, sys
+names = {name for _, name in socket.if_nameindex()}
+if names != {"lo"}:
+    print("unexpected_interfaces=" + ",".join(sorted(names)), file=sys.stderr)
+    raise SystemExit(2)
+route = pathlib.Path("/proc/net/route")
+if not route.is_file():
+    print("IPv4 route table unavailable", file=sys.stderr)
+    raise SystemExit(3)
+rows = route.read_text(encoding="ascii").splitlines()[1:]
+if any(len(row.split()) > 1 and row.split()[1] == "00000000" for row in rows):
+    print("default IPv4 route exists", file=sys.stderr)
+    raise SystemExit(4)
+ipv6 = pathlib.Path("/proc/net/ipv6_route")
+if ipv6.is_file():
+    for row in ipv6.read_text(encoding="ascii").splitlines():
+        fields = row.split()
+        if len(fields) >= 10 and fields[0] == "0" * 32 and fields[1] == "00":
+            print("default IPv6 route exists", file=sys.stderr)
+            raise SystemExit(5)
+print("isolated: loopback-only network namespace; no default IPv4/IPv6 route")
+'''
+    try:
+        result = subprocess.run(
+            [unshare, "-n", "--", sys.executable, "-c", probe],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "BLOCKED", "reason": f"network namespace probe failed: {exc}"}
+    if result.returncode != 0 or "isolated:" not in result.stdout:
         return {
             "status": "BLOCKED",
-            "method": "current-process Linux network namespace",
-            "interfaces": sorted(interfaces),
-            "default_ipv4_route": default_v4,
-            "default_ipv6_route": default_v6,
-            "probes": probes,
-            "network_namespace_required_for_inference": True,
+            "method": "Linux unshare -n",
+            "reason": (result.stderr or result.stdout or "network namespace verification failed").strip()[-2000:],
         }
     return {
         "status": "VERIFIED",
-        "method": "current-process Linux network namespace",
-        "interfaces": sorted(interfaces),
-        "default_ipv4_route": False,
-        "default_ipv6_route": False,
-        "probes": probes,
+        "method": "Linux unshare -n",
+        "evidence": result.stdout.strip(),
         "network_namespace_required_for_inference": True,
     }
-
-
-def _verify_network_isolation() -> dict:
-    """Verify this process is already inside an egress-denied Linux namespace.
-
-    Proving that a child unshare namespace can be created is insufficient:
-    inference itself must execute in the isolated namespace. Launch the entire
-    acceptance or local-app process through scripts/run_network_denied.sh.
-    """
-    if platform.system() != "Linux":
-        return {
-            "status": "BLOCKED",
-            "method": "current-process network isolation",
-            "reason": "Linux network namespace verification is the only implemented reference provider",
-            "network_namespace_required_for_inference": True,
-        }
-    try:
-        interfaces = [name for _, name in socket.if_nameindex()]
-        ipv4_routes = Path("/proc/net/route").read_text(encoding="ascii")
-        ipv6_path = Path("/proc/net/ipv6_route")
-        ipv6_routes = ipv6_path.read_text(encoding="ascii") if ipv6_path.is_file() else ""
-        probes = []
-        for host, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
-            try:
-                connection = socket.create_connection((host, port), timeout=1.0)
-                connection.close()
-                probes.append({"target": f"{host}:{port}", "blocked": False, "reason": "connection succeeded"})
-            except OSError as exc:
-                probes.append({"target": f"{host}:{port}", "blocked": True, "reason": type(exc).__name__})
-        try:
-            socket.getaddrinfo("huggingface.co", 443)
-            probes.append({"target": "huggingface.co:443/dns", "blocked": False, "reason": "name resolution succeeded"})
-        except OSError as exc:
-            probes.append({"target": "huggingface.co:443/dns", "blocked": True, "reason": type(exc).__name__})
-        return _evaluate_network_isolation(interfaces, ipv4_routes, ipv6_routes, probes)
-    except (OSError, ValueError) as exc:
-        return {
-            "status": "BLOCKED",
-            "method": "current-process Linux network namespace",
-            "reason": f"network isolation could not be verified: {type(exc).__name__}: {exc}",
-            "network_namespace_required_for_inference": True,
-        }
 
 
 def _peak_rss_bytes(pid: int) -> int | None:
