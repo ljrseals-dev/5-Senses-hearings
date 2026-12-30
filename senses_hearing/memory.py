@@ -253,6 +253,13 @@ class HearingMemory:
             raise ValueError("provenance must be a dictionary")
         with self.db:
             self._ensure_session(session)
+            existing = self.db.execute(
+                "SELECT id FROM hearing_recordings "
+                "WHERE session_id=? AND path=? AND sha256 IS ?",
+                (session, path, sha256),
+            ).fetchone()
+            if existing:
+                return int(existing["id"])
             cur = self.db.execute(
                 """INSERT INTO hearing_recordings
                 (session_id,path,sha256,retained,provenance_json,created_at)
