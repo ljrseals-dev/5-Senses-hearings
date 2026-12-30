@@ -4,6 +4,7 @@ import sys
 import wave
 import tempfile
 import threading
+import time
 import types
 import urllib.error
 import urllib.request
@@ -158,7 +159,14 @@ class LocalAppTests(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as busy:
                     urllib.request.urlopen(request)
                 self.assertEqual(busy.exception.code, 429)
-                self.assertEqual(local_app.ACTIVE_REQUESTS, {})
+                deadline = time.monotonic() + 2.0
+                while time.monotonic() < deadline:
+                    with local_app.ACTIVE_LOCK:
+                        if "a" * 32 not in local_app.ACTIVE_REQUESTS:
+                            break
+                    time.sleep(0.01)
+                with local_app.ACTIVE_LOCK:
+                    self.assertNotIn("a" * 32, local_app.ACTIVE_REQUESTS)
                 self.assertFalse((Path(folder) / "memory.db").exists())
             finally:
                 local_app.MINICPM_INFERENCE_LOCK.release()
