@@ -43,13 +43,18 @@ jobs:
           set -euo pipefail
           python scripts/prepare_minicpm_o_corpus.py --offline --output-dir "$RUNNER_TEMP/minicpm-o-corpus"
           python -m unittest tests.test_minicpm_o_corpus
+          cp tests/fixtures/minicpm_o/README.md "$RUNNER_TEMP/minicpm-o-corpus/README.md"
+          cp tests/fixtures/minicpm_o/LICENSES.md "$RUNNER_TEMP/minicpm-o-corpus/LICENSES.md"
 
       - name: Summarize corpus acquisition
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
-          manifest = json.loads((Path("$RUNNER_TEMP") / "minicpm-o-corpus" / "acquisition.json").read_text())
+          manifest = json.loads((Path(os.environ["RUNNER_TEMP"]) / "minicpm-o-corpus" / "acquisition.json").read_text())
           print("dataset_revision=" + manifest["dataset_revision"])
           print("real_audio_files=" + str(len(manifest["files"])))
           print("synthetic_audio_files=" + str(len(manifest.get("synthetic", []))))
