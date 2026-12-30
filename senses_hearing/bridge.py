@@ -7,7 +7,6 @@ from . import HearingMemory, asr
 ROOT = pathlib.Path.cwd()
 MAX_BYTES = 44 + asr.SR * 2 * 30  # 30 seconds
 LOCK = threading.Lock()
-sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "vendor/perception_codec"))
 
 
 def train(word, wav_path):
