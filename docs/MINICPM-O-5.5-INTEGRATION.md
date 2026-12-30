@@ -131,3 +131,23 @@ A mocked provider may be used in unit tests, but any mock path must be explicitl
 ## 9. Completion evidence
 
 This document and the companion Prompt-Playbook-Pro collection are documentation changes only. They are `WRITTEN — NOT COMPILED/RUN`. Real-model acceptance is `BLOCKED — EVIDENCE PROVIDED` until the listed hardware, immutable artifact, runtime, license and local inference prerequisites are supplied and verified.
+
+
+## 10. CPM-o Desktop architecture and privacy findings (static documentation review)
+
+The upstream Desktop documentation describes a supervised local Node process with HTTP/WebSocket clients, a foreground interaction bridge that streams audio (and optional video), a separate transcription path, and a background task model coordinated through an asynchronous message bus. Its MiniCPM-o wire dialect is identified as `semantic-v5`. This is useful protocol/architecture reference material; it is not a reason to import the desktop app or its task/agent subsystems into Hearings.
+
+**Privacy warning:** CPM-o Desktop requires a configured voice-model WebSocket endpoint and a separate task-model endpoint. Its README explicitly states that audio goes to the configured voice endpoint and leaves the machine when that endpoint is remote. The task endpoint may be an OpenAI-compatible API. Therefore, CPM-o Desktop is not evidence of strict local-only behavior by default. Hearings must use a loopback/local endpoint or a separately proven in-process local runtime, reject remote endpoints in strict offline mode, and test network egress at the OS/container layer.
+
+The Desktop docs' Apple Silicon quick-start says its Q4_K_M model download is approximately 23 GiB and recommends allowing about 50 GiB for conversion. This is an upstream deployment note, not a Hearings hardware acceptance result. Platform docs list Apple Silicon macOS as primary, Linux x86-64 with WebKitGTK/glibc requirements, and Windows x64 as experimental. Do not inherit desktop platform support as model-engine compatibility.
+
+The upstream third-party inventory identifies GTCRN speech enhancement as an optional ONNX asset used with sherpa-onnx and provides an MIT license notice (copyright Rong Xiaobin, 2024). This is promising for a separately reviewed optional adapter, but the exact asset revision/hash, inference I/O contract, and paired ASR improvement remain unverified. Keep original audio immutable and evaluate before/after WER/CER and latency.
+
+CPM-o Desktop itself is Apache-2.0, but its third-party inventory explicitly distinguishes project code from third-party assets/dependencies with separate licenses. Do not copy assets or dependencies based only on the repository's top-level Apache-2.0 license.
+
+Additional upstream references:
+- https://github.com/OpenBMB/CPM-o-Desktop/blob/main/docs/architecture.md
+- https://github.com/OpenBMB/CPM-o-Desktop/blob/main/docs/multiplatform.md
+- https://github.com/OpenBMB/CPM-o-Desktop/blob/main/THIRD-PARTY.md
+
+These findings are static documentation review only; upstream source code has not been executed or imported.
