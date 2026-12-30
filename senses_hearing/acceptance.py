@@ -20,7 +20,7 @@ def _distance(a, b):
 
 def transcript_metrics(reference, hypothesis):
     import re
-    norm = lambda s: " ".join(re.findall(r"\\w+", s.lower()))
+    norm = lambda s: " ".join(re.findall(r"\w+", s.lower()))
     r, h = norm(reference), norm(hypothesis)
     rw, hw = r.split(), h.split()
     return {"wer": _distance(rw, hw) / max(1, len(rw)),
@@ -109,7 +109,7 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     jp, mp = out / ("acceptance-" + stamp + ".json"), out / ("acceptance-" + stamp + ".md")
-    jp.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    jp.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     lines = ["# Real model acceptance", "", "Status: " + report["status"],
              "Model: " + report["model_name"], "Capability: " + report["model_type"],
              "", "## Evidence", "", "    " + json.dumps(report, ensure_ascii=False)]
