@@ -93,8 +93,8 @@ class ModelRegistryTests(unittest.TestCase):
                 "tamper", source, revision="rev", license_id="MIT",
                 provenance="fixture", expected_hashes={"model.safetensors": sha256_file(file)},
             )
-            (registry.root / "tamper" / "model.safetensors").write_bytes(b"bad")
-            with self.assertRaisesRegex(ModelRegistryError, "size mismatch"):
+            (registry.root / "tamper" / "model.safetensors").write_bytes(b"evil")
+            with self.assertRaisesRegex(ModelRegistryError, "SHA-256 mismatch"):
                 registry.verify("tamper")
             self.assertTrue(registry.remove("tamper"))
 
