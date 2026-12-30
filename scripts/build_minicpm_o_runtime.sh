@@ -50,11 +50,14 @@ cmake -S "$REPO_ROOT/runtime" -B "$BUILD_DIR" \
     -DENABLE_TRT_VISION=OFF \
     -DBUILD_SHARED_LIBS=OFF
 
-cmake --build "$BUILD_DIR" --target senses-hearing-omni-cli --parallel "$JOBS"
+cmake --build "$BUILD_DIR" --target llama-omni-cli senses-hearing-omni-cli --parallel "$JOBS"
 
+readonly UPSTREAM_CLI="$BUILD_DIR/bin/llama-omni-cli"
 readonly BINARY="$BUILD_DIR/bin/senses-hearing-omni-cli"
 readonly BUILD_MANIFEST="$BINARY.build.json"
+test -x "$UPSTREAM_CLI"
 test -x "$BINARY"
+"$UPSTREAM_CLI" --help
 "$BINARY" --help
 
 python3 - "$SOURCE_DIR" "$BINARY" "$BUILD_MANIFEST" "$RUNTIME_REVISION" <<'PY'
@@ -84,6 +87,9 @@ with binary.open("rb") as stream:
     for chunk in iter(lambda: stream.read(1024 * 1024), b""):
         digest.update(chunk)
 
+upstream_cli = binary.with_name("llama-omni-cli")
+upstream_cli_digest = hashlib.sha256(upstream_cli.read_bytes()).hexdigest() if upstream_cli.is_file() else None
+
 data = {
     "schema_version": 1,
     "runtime_repository": "OpenBMB/llama.cpp-omni",
@@ -91,6 +97,8 @@ data = {
     "runtime_pipeline": "MiniCPM-o-5_5",
     "binary_name": binary.name,
     "binary_sha256": digest.hexdigest(),
+    "upstream_cli_name": upstream_cli.name,
+    "upstream_cli_sha256": upstream_cli_digest,
     "source_root_relative": os.path.relpath(source, binary.parent),
     "build_profile": "linux-cpu-generic",
     "build_type": "Release",
