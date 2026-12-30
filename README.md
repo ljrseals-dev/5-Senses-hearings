@@ -52,3 +52,11 @@ speaker metadata, language, source provenance, transcript kind and optional raw
 recognizer diagnostics. Recognized, corrected, inferred and user-confirmed text
 remain distinct. See docs/AUDITORY_MEMORY.md for search filters, JSONL import/export,
 recording references, database backup/recovery, retention and deletion behavior.
+
+## Speaker and acoustic intelligence
+
+Optional local ONNX speaker embeddings support anonymous diarization and explicitly
+consented, user-labeled enrollment. Optional local Transformers audio classification
+produces timestamped acoustic event labels separately from speech transcripts.
+See docs/SPEAKER_AND_ACOUSTIC.md. These adapters are model-dependent and have not
+yet been benchmarked against real-world speaker or acoustic datasets.
