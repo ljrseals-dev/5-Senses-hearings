@@ -1,0 +1,94 @@
+name: MiniCPM-o Audio Corpus Acquisition
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/minicpm-o-corpus-acquisition.yml"
+      - "scripts/prepare_minicpm_o_corpus.py"
+      - "tests/test_minicpm_o_corpus.py"
+  workflow_dispatch:
+    inputs:
+      include_synthetic:
+        description: Generate deterministic synthetic silence/noise/music/rain and speech-mix fixtures
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  validate-workflow:
+    if: github.event_name == 'pull_request'
+    name: Validate acquisition workflow without downloading audio
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile corpus scripts and run metadata-only tests
+        run: |
+          python -m compileall -q scripts/prepare_minicpm_o_corpus.py scripts/run_minicpm_o_corpus.py tests/test_minicpm_o_corpus.py
+          python -m unittest tests.test_minicpm_o_corpus
+
+  acquire-audio-corpus:
+    if: github.event_name == 'workflow_dispatch'
+    name: Acquire pinned audio fixtures (no model weights)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download only the pinned audio dataset
+        env:
+          INCLUDE_SYNTHETIC: ${{ inputs.include_synthetic }}
+        run: |
+          set -euo pipefail
+          OUTPUT_DIR="$RUNNER_TEMP/minicpm-o-corpus"
+          if [[ "$INCLUDE_SYNTHETIC" == "true" ]]; then
+            python scripts/prepare_minicpm_o_corpus.py --download --augment-synthetic --output-dir "$OUTPUT_DIR"
+          else
+            python scripts/prepare_minicpm_o_corpus.py --download --output-dir "$OUTPUT_DIR"
+          fi
+
+      - name: Verify acquired corpus without network
+        run: |
+          set -euo pipefail
+          python scripts/prepare_minicpm_o_corpus.py --offline --output-dir "$RUNNER_TEMP/minicpm-o-corpus"
+          python -m unittest tests.test_minicpm_o_corpus
+          cp tests/fixtures/minicpm_o/README.md "$RUNNER_TEMP/minicpm-o-corpus/README.md"
+          cp tests/fixtures/minicpm_o/LICENSES.md "$RUNNER_TEMP/minicpm-o-corpus/LICENSES.md"
+
+      - name: Summarize corpus acquisition
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          manifest = json.loads((Path(os.environ["RUNNER_TEMP"]) / "minicpm-o-corpus" / "acquisition.json").read_text())
+          print("dataset_revision=" + manifest["dataset_revision"])
+          print("real_audio_files=" + str(len(manifest["files"])))
+          print("synthetic_audio_files=" + str(len(manifest.get("synthetic", []))))
+          print("model_weights_downloaded=false")
+          for path, item in sorted(manifest["files"].items()):
+              print(f"{path} bytes={item['bytes']} sha256={item['sha256']}")
+          PY
+
+      - name: Upload acquired corpus and SHA-256 evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: minicpm-o-audio-corpus-${{ github.run_id }}
+          path: ${{ runner.temp }}/minicpm-o-corpus/
+          if-no-files-found: error
+          retention-days: 7
