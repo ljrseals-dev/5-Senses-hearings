@@ -1,0 +1,133 @@
+# MiniCPM-o 5.5 integration contract and implementation gates
+
+**Work order:** `5SH-MINICPM-O55-INTEGRATION-001`  
+**Status:** `WRITTEN — NOT COMPILED/RUN`  
+**Implementation status:** `BLOCKED — EVIDENCE PROVIDED` for real model execution pending hardware, immutable artifact revision, runtime selection and local artifacts.
+
+## 1. Repository reconciliation and dependency position
+
+This work is stacked on the existing Hearings acceptance work, not on `main` directly:
+
+- Hearings main observed: `2a7fe6fbd6c0a7293333c54781b7ea33da81ad71`.
+- Existing Hearings PR #6 head: `9740792e03d1eb01e62855761e551e28c24f351b`.
+- Existing Hearings PR #7 head: `8ba96ba6e6a9d71d498f0ee7231ddbcca70ae32c`; PR #7 is open/draft and based on PR #6's branch.
+- Existing Hearings PRs #1–#7 are all open; do not assume their changes are on main.
+- Companion Prompt-Playbook-Pro PR #1 is open/draft, with head `80b60ab220fd66c8a42bb0f95a51436b2e30b933`.
+
+PR #7's current acceptance CLI supports Whisper, speaker and acoustic inference. Its model type parser does not yet include MiniCPM-o. Its registry supports explicit local staging, per-file hashes, quotas and path/symlink checks, but its safe suffix allowlist currently does not include `.gguf`; the registry must be extended deliberately with tests before GGUF registration is possible. The acceptance harness also does not currently measure peak memory or prove network isolation by itself.
+
+## 2. Upstream facts observed
+
+The official OpenBMB MiniCPM-o 5.5 model card and repository documentation currently describe:
+
+- A 35B-A3B mixture-of-experts architecture.
+- Official BF16, GGUF, AWQ and GPTQ model repositories.
+- Transformers, llama.cpp-omni, vLLM-Omni and SGLang-Omni inference/deployment paths.
+- Audio understanding and speech generation, with documented half-duplex and full-duplex interaction modes.
+- Model weights and code are described as Apache-2.0.
+
+The official Transformers example sets `trust_remote_code=True`. That is incompatible with a blanket "never execute downloaded model code" rule unless the exact source revision is statically reviewed, pinned, licensed and separately approved. Do not silently enable it. The GGUF path with llama.cpp-omni is a candidate for investigation, not yet an approved or locally verified runtime choice.
+
+Official references:
+- https://github.com/OpenBMB/MiniCPM-o
+- https://huggingface.co/openbmb/MiniCPM-o-5_5
+- https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf
+- https://huggingface.co/openbmb/MiniCPM-o-5_5-AWQ
+- https://huggingface.co/openbmb/MiniCPM-o-5_5-GPTQ
+- https://github.com/OpenBMB/CPM-o-Desktop
+
+The Apache-2.0 statement is an upstream-reported license, not a completed per-file license audit for a pinned snapshot. No immutable model revision, downloaded artifact list, file size or SHA-256 has been accepted in this work order.
+
+## 3. Architectural boundary
+
+MiniCPM-o is an optional *audio understanding / conversational* backend. It must not replace:
+
+- Faster-Whisper as the independent ASR backend.
+- CAM++/ONNX speaker embeddings and anonymous diarization.
+- The independent acoustic event classifier.
+- SQLite's original recording and transcript evidence.
+- Consent, retention, deletion and local model registry controls.
+
+The internal adapter contract should eventually normalize:
+
+- `describe_audio(local_audio, context, cancel_token) -> AudioUnderstandingResult`
+- `answer_about_audio(recording_ref, question, segment_refs, cancel_token) -> GroundedAnswer`
+- `stream_audio(chunks, cancel_token) -> AsyncIterator[AudioInteractionEvent]` only when the selected runtime demonstrably supports streaming.
+- `close() -> None`
+
+Normalized outputs must include model identity/revision, artifact manifest reference, runtime identity, source recording hash, audio time range, output kind (description/answer/transcript/audio), uncertainty, and source segment references. An audio description is never silently stored as an ASR transcript. Speaker labels remain anonymous unless the existing explicit enrollment flow independently authorizes a pseudonymous label.
+
+This is a contract proposal, not an implemented or tested adapter.
+
+## 4. Model manifest extension proposal
+
+A MiniCPM-o manifest should extend the existing registry schema without weakening current fields:
+
+- `schema_version`, `name`, immutable `revision`, `license`, `provenance`.
+- `architecture`, `weight_format`, `quantization`, selected `runtime` and exact runtime revision.
+- A complete `files` map: relative path, byte size and SHA-256 for every file.
+- Hardware requirements, acquisition timestamp and acceptance-report reference.
+- Explicit state: `REVIEW_REQUIRED`, `STAGED_UNVERIFIED`, `VERIFIED_INTEGRITY`, `ACCEPTED`, or `REJECTED`.
+
+Integrity verification alone may only produce `VERIFIED_INTEGRITY`; only a real-model report can support `ACCEPTED`. License uncertainty remains `REVIEW_REQUIRED`. Do not store credentials or audio in the manifest.
+
+GGUF must be added to the registry's safe format policy only after archive/parser and engine compatibility tests. Do not add `.pt`, `.pth`, pickle or arbitrary executable suffixes.
+
+## 5. Acceptance CLI requirements
+
+Extend the existing `python -m senses_hearing.acceptance` only after runtime adapter design and tests are complete. Target invocation:
+
+```sh
+python -m senses_hearing.acceptance \
+  --model-type minicpm-o \
+  --model-name minicpm-o-5.5 \
+  --audio corpus/sample.wav \
+  --offline
+```
+
+The command must verify the complete manifest and local paths, load the actual pinned model with the approved local engine, run real audio inference, and write raw output plus a JSON/Markdown report. The report must capture immutable model revision, every artifact hash, runtime revision, hardware, quantization, audio duration, load/inference duration, real-time factor where meaningful, peak memory where measurable, output type, output, errors, network-denial evidence and reproducibility details.
+
+A mocked provider may be used in unit tests, but any mock path must be explicitly labeled and must never emit a real acceptance state. Failure, missing model, missing hardware, unsupported format or absent network-denial proof must not produce `PASSED`.
+
+## 6. Required implementation sequence
+
+1. Finish/verify the existing Hearings PR #6 → #7 dependency chain; do not merge automatically.
+2. Resolve developer hardware target and runtime feature requirements.
+3. Pin exact upstream source and model artifact revisions; complete license/provenance and file inventory.
+4. Select one runtime based on demonstrated audio support and security review.
+5. Extend registry schema and safe-format policy with adversarial tests.
+6. Implement isolated adapter and deterministic output normalization.
+7. Extend real-model acceptance with actual local inference.
+8. Add speaker/acoustic cross-checks without replacing their specialist backends.
+9. Add derived-record memory provenance and deletion/retention coverage.
+10. Add UI selection and status only after acceptance and backend API are stable.
+11. Evaluate duplex and GTCRN separately; do not imply either is included by a successful one-shot audio inference.
+12. Run software CI and real-model acceptance independently.
+
+## 7. Current blockers and explicit non-claims
+
+- Developer target hardware is not recorded in the inspected repository evidence; no configuration can responsibly be selected yet.
+- No model artifact has been downloaded or hashed in this work order.
+- No immutable Hugging Face commit revision has been recorded.
+- No local inference engine has been built or installed.
+- No actual MiniCPM-o inference has been run.
+- No audio output, WER/CER, semantic score, latency, memory or hardware compatibility result exists.
+- No OS-level network-denial test has been executed.
+- CPM-o Desktop's code-level audio pipeline, dependency licenses and GTCRN implementation still require static inspection at pinned commits.
+- Apple Cider availability has not been independently confirmed; no orchestration claim is made.
+
+## 8. Security and privacy invariants
+
+- No remote model resolution, remote fallback, telemetry or audio upload.
+- Model and audio paths must be local, regular files within approved roots; reject symlinks and traversal.
+- Verify all file hashes before loading and after staging.
+- Do not execute remote model code without source pinning, review, license review and explicit approval.
+- No automatic speaker enrollment or identity inference from similarity.
+- Preserve original audio and transcript evidence; derived summaries are separate records.
+- Consent withdrawal and deletion must cover derived model outputs.
+- Denied operations must have no side effects.
+- A hash match is integrity evidence, not a trust judgment.
+
+## 9. Completion evidence
+
+This document and the companion Prompt-Playbook-Pro collection are documentation changes only. They are `WRITTEN — NOT COMPILED/RUN`. Real-model acceptance is `BLOCKED — EVIDENCE PROVIDED` until the listed hardware, immutable artifact, runtime, license and local inference prerequisites are supplied and verified.
