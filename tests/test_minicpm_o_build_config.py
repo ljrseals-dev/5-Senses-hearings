@@ -25,7 +25,7 @@ class MiniCPMOBuildConfigurationTests(unittest.TestCase):
         self.assertIn("set_source_files_properties", cmake)
         self.assertIn("-fpermissive", cmake)
         self.assertGreater(cmake.index("set_source_files_properties"), cmake.index("\nadd_subdirectory("))
-        self.assertIn('DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}"', cmake)
+        self.assertIn('DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}/src"', cmake)
         self.assertIn("target_link_libraries(senses-hearing-omni-cli PRIVATE omni llama-common", cmake)
 
     def test_wrapper_uses_o5_audio_api_and_actual_text_queue(self):
