@@ -176,7 +176,7 @@ Current evidence state:
 - Streaming/full duplex: `NOT IMPLEMENTED`; no streaming capability is claimed.
 - SQLite MiniCPM output provenance, retention/deletion propagation and consent-withdrawal UI/tests: implemented in PR #24; Python 3.11/3.12 tests and dependent runtime build passed in run `52700298175`. Real MiniCPM app inference remains blocked by absent model artifacts/license approval.
 - Application backend selector, installation/acceptance status, cancellation and privacy UI: implemented in PR #24; not yet functionally exercised with real model inference.
-- Optional anonymous speaker clustering and acoustic event classification: implemented in PR #25; full Python 3.11/3.12 tests passed in run `52700981117`; dependent runtime build was still running at last check. No actual CAM++ or acoustic model files were supplied.
+- Optional anonymous speaker clustering and acoustic event classification: implemented in PR #25; full Python 3.11/3.12 tests and dependent runtime build passed in run `52700981117`; artifact ID `18221060150`, SHA-256 `f887669cfa0626a9aaae806d1de64f1a710ac519f060468ce0e24286457f25ac`. No actual CAM++ or acoustic model files were supplied.
 - Security falsification against a loaded real model: not run.
 - Independent reviewer: not yet recorded.
 - Apple Cider: availability was not established; no autonomous-agent execution is claimed.
@@ -187,7 +187,7 @@ The existing Whisper backend remains separate and its software CI passed in the 
 
 The remaining work is implementation, not another design exercise:
 
-1. Complete independent review and merge PR #23, #24 and #25 only after all required checks are green; PR #25's dependent runtime build must finish successfully.
+1. Complete independent review and merge PR #23, #24 and #25 only after all required checks are green; do not merge merely because software CI and the runtime build pass.
 2. Obtain an approved Linux host with adequate RAM, disk and optional accelerator capacity; the current 5.8 GiB RAM / 30 GiB free-disk environment cannot establish 35B-A3B model compatibility.
 3. Complete per-file license review and explicitly approve or reject the model manifest.
 4. Acquire the ten approved artifacts from the pinned upstream revision; record actual sizes and hashes.
@@ -210,6 +210,6 @@ The full Python 3.11/3.12 suites in runs 52699148816 and 52699354948 failed only
 - Speaker/acoustic integration: PR #25 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/25
 - PR #23 full Python 3.11/3.12 suites and Linux runtime build passed in run `52700543439`; artifact ID `18220675766`, SHA-256 `e0a0d7e0189fed621ae27073443177d05b6e9933b9de6dff24ee12b969ce1b52`.
 - PR #24 full Python 3.11/3.12 suites and dependent runtime build passed in run `52700298175`.
-- PR #25 full Python 3.11/3.12 suites passed in run `52700981117`; its dependent runtime build was still in progress at last check.
+- PR #25 full Python 3.11/3.12 suites and dependent runtime build passed in run `52700981117`; artifact ID `18221060150`, SHA-256 `f887669cfa0626a9aaae806d1de64f1a710ac519f060468ce0e24286457f25ac`.
 - Prompt-Playbook-Pro execution update: PR #3 — https://github.com/ljrseals-dev/Prompt-Playbook-Pro/pull/3.
 - Apple Cider was not available in the execution surface; GitHub repository/CI operations were used directly. No autonomous agents are claimed.
