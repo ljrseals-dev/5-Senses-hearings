@@ -88,7 +88,8 @@ def run_one(args, fixture: dict, audio_path: Path, output_dir: Path) -> dict:
         "--language", fixture.get("language", "en"),
         "--report-dir", str(report_dir),
     ]
-    if args.model_type == "whisper":
+    has_reference = bool(fixture.get("expected_text"))
+    if args.model_type == "whisper" and has_reference:
         reference = output_dir / "references" / f"{fixture['fixture_id']}.txt"
         reference.parent.mkdir(parents=True, exist_ok=True)
         reference.write_text(fixture["expected_text"], encoding="utf-8")
@@ -105,7 +106,7 @@ def run_one(args, fixture: dict, audio_path: Path, output_dir: Path) -> dict:
         if args.runtime_build_manifest:
             command.extend(["--runtime-build-manifest", args.runtime_build_manifest])
         command.extend(["--timeout", str(args.timeout), "--context-size", str(args.context_size), "--gpu-layers", str(args.gpu_layers)])
-    completed = subprocess.run(command, capture_output=True, text=True, check=False)
+    completed = subprocess.run(command, capture_output=True, text=True, check=False, cwd=ROOT)
     reports = sorted(report_dir.glob("acceptance-*.json"))
     report = json.loads(reports[-1].read_text(encoding="utf-8")) if reports else {
         "status": "FAILED", "error": "acceptance CLI did not write a JSON report",
@@ -120,8 +121,8 @@ def run_one(args, fixture: dict, audio_path: Path, output_dir: Path) -> dict:
         "output_kind": output_kind_for_model(args.model_type),
         "status": report.get("status", "FAILED"),
         "exit_code": completed.returncode,
-        "metrics_applicable": args.model_type == "whisper",
-        "metrics": report.get("metrics") if args.model_type == "whisper" else None,
+        "metrics_applicable": args.model_type == "whisper" and has_reference,
+        "metrics": report.get("metrics") if args.model_type == "whisper" and has_reference else None,
         "output": report.get("output"),
         "report_path": str(reports[-1]) if reports else None,
         "stderr": completed.stderr[-4000:] if completed.returncode else "",
