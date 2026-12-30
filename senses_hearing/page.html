@@ -1,25 +1,45 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>5-Senses hearing</title>
-<style>body{font:16px system-ui;max-width:40rem;margin:auto;padding:1rem}button,input{font:inherit;padding:.4rem;margin:.2rem}pre{white-space:pre-wrap}</style>
+<style>
+:root{color-scheme:light dark}body{font:16px system-ui;max-width:42rem;margin:auto;padding:1rem;line-height:1.5}
+button,input{font:inherit;padding:.45rem;margin:.2rem}button:disabled{opacity:.55}
+fieldset{border:1px solid #888;border-radius:.5rem;margin:1rem 0;padding:.8rem}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}#status{font-weight:600}
+</style>
 <h1>Hearing</h1>
-<p><input id="word" placeholder="word to teach"><button id="teach">Teach (2 s)</button></p>
+<p>This tool records audio only after you grant browser permission and check the consent box below. Tell everyone who may be recorded and obtain their consent before recording.</p>
+<fieldset>
+<legend>Recording consent</legend>
+<label><input type="checkbox" id="consent"> I have permission to record this audio, and everyone being recorded has been informed and consented.</label>
+<p id="status" role="status">Not recording</p>
+</fieldset>
+<p><label for="word">Word to teach</label> <input id="word" maxlength="40" placeholder="word to teach"><button id="teach">Teach (2 s)</button></p>
 <p><button id="start">Start listening</button><button id="stop" disabled>Stop</button>
 <label><input type="checkbox" id="save"> keep audio</label></p>
-<p><input id="q" placeholder="search memory"><button id="find">Recall</button></p>
-<pre id="out"></pre>
+<p><label for="q">Search memory</label> <input id="q" placeholder="search memory"><button id="find">Recall</button></p>
+<pre id="out" aria-live="polite"></pre>
 <script>
 const $ = id => document.getElementById(id);
 const show = v => $('out').textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
 let live;
+function requireConsent() {
+  if (!$('consent').checked) throw new Error('Check the recording-consent box first.');
+}
 async function record() {
+  requireConsent();
   const stream = await navigator.mediaDevices.getUserMedia({audio: true});
   const ctx = new AudioContext({sampleRate: 16000});
   const node = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
   node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
   ctx.createMediaStreamSource(stream).connect(node);
   node.connect(ctx.destination);
+  $('status').textContent = 'Recording — microphone active';
   return async () => {
     node.disconnect(); stream.getTracks().forEach(t => t.stop()); await ctx.close();
+    $('status').textContent = 'Recording stopped; processing locally';
     const n = chunks.reduce((s, c) => s + c.length, 0), v = new DataView(new ArrayBuffer(44 + n * 2));
     const text = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     text(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); text(8, 'WAVEfmt ');
@@ -31,27 +51,39 @@ async function record() {
   };
 }
 async function send(url, wav) {
-  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'audio/wav'}, body: wav});
-  show(await r.json());
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'audio/wav', 'X-Recording-Consent': 'granted'}, body: wav});
+  const result = await r.json();
+  if (!r.ok) throw new Error(result.error || 'Request failed');
+  show(result);
+  $('status').textContent = 'Not recording';
 }
 $('teach').onclick = async () => {
-  const word = $('word').value.trim();
-  if (!word) return show('Type a word first');
-  try { const end = await record(); show('Say: ' + word);
-    setTimeout(async () => send('/train?word=' + encodeURIComponent(word), await end()), 2000);
+  try {
+    requireConsent();
+    const word = $('word').value.trim();
+    if (!word) throw new Error('Type a word first');
+    const end = await record(); show('Say: ' + word);
+    setTimeout(async () => { try { await send('/train?word=' + encodeURIComponent(word), await end()); } catch(e) { show(e.message); } }, 2000);
   } catch (e) { show(e.message); }
 };
 async function finish() {
   if (!live) return;
   const end = live; live = null; clearTimeout(finish.timer);
   $('start').disabled = false; $('stop').disabled = true;
-  await send('/hear?save=' + ($('save').checked ? 1 : 0), await end());
+  try { await send('/hear?save=' + ($('save').checked ? 1 : 0), await end()); }
+  catch (e) { show(e.message); $('status').textContent = 'Not recording'; }
 }
 $('start').onclick = async () => {
-  try { $('start').disabled = true; live = await record(); $('stop').disabled = false;
+  try {
+    $('start').disabled = true; live = await record(); $('stop').disabled = false;
     show('Listening, up to 29 seconds'); finish.timer = setTimeout(finish, 29000);
-  } catch (e) { $('start').disabled = false; show(e.message); }
+  } catch (e) { $('start').disabled = false; show(e.message); $('status').textContent = 'Not recording'; }
 };
 $('stop').onclick = finish;
-$('find').onclick = async () => show(await (await fetch('/recall?q=' + encodeURIComponent($('q').value))).json());
+$('find').onclick = async () => {
+  try { const r = await fetch('/recall?q=' + encodeURIComponent($('q').value)); show(await r.json()); }
+  catch (e) { show(e.message); }
+};
+$('consent').addEventListener('change', () => { if (!$('consent').checked) $('status').textContent = 'Consent withdrawn; no new recording can start'; });
 </script>
+</html>
