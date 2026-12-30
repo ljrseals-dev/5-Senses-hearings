@@ -100,7 +100,7 @@ class HearingMemory:
         if done:
             return
         rows = self.db.execute(
-            "SELECT text, speaker, session, start, end FROM heard"
+            "SELECT rowid, text, speaker, session, start, end FROM heard"
         ).fetchall()
         for row in rows:
             segment = {
@@ -109,6 +109,9 @@ class HearingMemory:
                 "provenance": {"migration": "legacy-heard"},
             }
             self.add(segment, str(row["session"]))
+            # add() mirrors into the legacy table; remove the pre-migration row
+            # so the compatibility table does not accumulate duplicates.
+            self.db.execute("DELETE FROM heard WHERE rowid=?", (row["rowid"],))
         self.db.execute(
             "INSERT OR REPLACE INTO hearing_schema_meta(key,value) "
             "VALUES('legacy_heard_migrated','1')"
