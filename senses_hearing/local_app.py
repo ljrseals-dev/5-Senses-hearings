@@ -593,11 +593,6 @@ class Handler(BaseHTTPRequestHandler):
                 if acoustic_enabled and not capabilities["acoustic_event_classification"]["available"]:
                     return self.reply(503, {"error": capabilities["acoustic_event_classification"]["reason"]})
                 result = recognize_wav(str(wav), backend, language, cancel_event)
-                analysis = analyze_audio(
-                    wav,
-                    speaker_enabled=speaker_enabled,
-                    acoustic_enabled=acoustic_enabled,
-                )
 
                 if cancel_event.is_set() or result.get("status") == "CANCELLED":
                     return self.reply(409, {"error": "request cancelled; no data stored"})
@@ -614,6 +609,13 @@ class Handler(BaseHTTPRequestHandler):
                     inference = result.get("inference") or {}
                     if not isinstance(output, str) or not output.strip():
                         return self.reply(502, {"error": "MiniCPM-o returned no audio-understanding text"})
+                    analysis = analyze_audio(
+                        wav,
+                        speaker_enabled=speaker_enabled,
+                        acoustic_enabled=acoustic_enabled,
+                    )
+                    if cancel_event.is_set():
+                        return self.reply(409, {"error": "request cancelled; auxiliary analysis discarded"})
                     session = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
                     memory = HearingMemory(str(ROOT / "memory.db"))
                     try:
@@ -719,6 +721,13 @@ class Handler(BaseHTTPRequestHandler):
                         "speaker_identity_claims": False,
                     })
 
+                analysis = analyze_audio(
+                    wav,
+                    speaker_enabled=speaker_enabled,
+                    acoustic_enabled=acoustic_enabled,
+                )
+                if cancel_event.is_set():
+                    return self.reply(409, {"error": "request cancelled; auxiliary analysis discarded"})
                 if speaker_enabled:
                     result["speaker_segments"] = analysis["speaker_segments"]
                     result["segments"] = attach_speaker_labels(result.get("segments", []), analysis["speaker_segments"])
