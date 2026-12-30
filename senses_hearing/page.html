@@ -24,22 +24,31 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}#status{font-weight:600}
 <script>
 const $ = id => document.getElementById(id);
 const show = v => $('out').textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
-let live;
+let live, activeEnd, teachTimer;
 function requireConsent() {
   if (!$('consent').checked) throw new Error('Check the recording-consent box first.');
 }
 async function record() {
   requireConsent();
   const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+  if (!$('consent').checked) {
+    stream.getTracks().forEach(t => t.stop());
+    throw new Error('Recording consent was withdrawn before capture began.');
+  }
   const ctx = new AudioContext({sampleRate: 16000});
   const node = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
   node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
   ctx.createMediaStreamSource(stream).connect(node);
   node.connect(ctx.destination);
   $('status').textContent = 'Recording — microphone active';
-  return async () => {
+  let ended = false;
+  return async (discard = false) => {
+    if (ended) return new Blob([], {type: 'audio/wav'});
+    ended = true;
     node.disconnect(); stream.getTracks().forEach(t => t.stop()); await ctx.close();
-    $('status').textContent = 'Recording stopped; processing locally';
+    $('status').textContent = discard
+      ? 'Consent withdrawn; recording stopped and discarded'
+      : 'Recording stopped; processing locally';
     const n = chunks.reduce((s, c) => s + c.length, 0), v = new DataView(new ArrayBuffer(44 + n * 2));
     const text = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     text(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); text(8, 'WAVEfmt ');
@@ -62,28 +71,45 @@ $('teach').onclick = async () => {
     requireConsent();
     const word = $('word').value.trim();
     if (!word) throw new Error('Type a word first');
-    const end = await record(); show('Say: ' + word);
-    setTimeout(async () => { try { await send('/train?word=' + encodeURIComponent(word), await end()); } catch(e) { show(e.message); } }, 2000);
+    const end = await record(); activeEnd = end; show('Say: ' + word);
+    teachTimer = setTimeout(async () => {
+      if (activeEnd !== end) return;
+      activeEnd = null;
+      try { await send('/train?word=' + encodeURIComponent(word), await end()); }
+      catch(e) { show(e.message); $('status').textContent = 'Not recording'; }
+    }, 2000);
   } catch (e) { show(e.message); }
 };
 async function finish() {
   if (!live) return;
-  const end = live; live = null; clearTimeout(finish.timer);
+  const end = live; live = null; activeEnd = null; clearTimeout(finish.timer);
   $('start').disabled = false; $('stop').disabled = true;
   try { await send('/hear?save=' + ($('save').checked ? 1 : 0), await end()); }
   catch (e) { show(e.message); $('status').textContent = 'Not recording'; }
 }
 $('start').onclick = async () => {
   try {
-    $('start').disabled = true; live = await record(); $('stop').disabled = false;
+    $('start').disabled = true; live = await record(); activeEnd = live; $('stop').disabled = false;
     show('Listening, up to 29 seconds'); finish.timer = setTimeout(finish, 29000);
-  } catch (e) { $('start').disabled = false; show(e.message); $('status').textContent = 'Not recording'; }
+  } catch (e) { activeEnd = null; $('start').disabled = false; show(e.message); $('status').textContent = 'Not recording'; }
 };
 $('stop').onclick = finish;
 $('find').onclick = async () => {
   try { const r = await fetch('/recall?q=' + encodeURIComponent($('q').value)); show(await r.json()); }
   catch (e) { show(e.message); }
 };
-$('consent').addEventListener('change', () => { if (!$('consent').checked) $('status').textContent = 'Consent withdrawn; no new recording can start'; });
+$('consent').addEventListener('change', () => {
+  if (!$('consent').checked) {
+    const end = activeEnd;
+    activeEnd = null;
+    live = null;
+    clearTimeout(finish.timer);
+    clearTimeout(teachTimer);
+    $('start').disabled = false;
+    $('stop').disabled = true;
+    if (end) void end(true).catch(() => {});
+    else $('status').textContent = 'Consent withdrawn; no new recording can start';
+  }
+});
 </script>
 </html>
