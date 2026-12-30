@@ -213,3 +213,13 @@ The full Python 3.11/3.12 suites in runs 52699148816 and 52699354948 failed only
 - PR #25 full Python 3.11/3.12 suites and dependent runtime build passed in run `52700981117`; artifact ID `18221060150`, SHA-256 `f887669cfa0626a9aaae806d1de64f1a710ac519f060468ce0e24286457f25ac`.
 - Prompt-Playbook-Pro execution update: PR #3 — https://github.com/ljrseals-dev/Prompt-Playbook-Pro/pull/3.
 - Apple Cider was not available in the execution surface; GitHub repository/CI operations were used directly. No autonomous agents are claimed.
+
+## Optional speaker and acoustic analysis
+
+The repository already contains a local ONNX speaker embedder, anonymous sliding-window diarizer and explicit-consent speaker registry. The local app now exposes optional anonymous diarization when `SENSES_HEARING_SPEAKER_MODEL` points to a local regular `.onnx` file and `onnxruntime` is installed. A CAM++ ONNX export may be configured there, but the configured model architecture and embeddings must be validated by a real local run; no CAM++ weights are included or claimed.
+
+The app aligns session-local `speaker_1`, `speaker_2`, etc. clusters to recognized segments by temporal overlap. Unmatched segments remain `unknown`. These labels are not identities. Automatic clustering does not enroll speakers. The separate `SpeakerRegistry` still requires explicit user-chosen labels and explicit enrollment consent.
+
+Optional acoustic classification is enabled only when `SENSES_HEARING_ACOUSTIC_MODEL` points to a local directory containing `config.json` and `model.safetensors`, with local PyTorch/Transformers installed. It uses local-only loading, safetensors and `trust_remote_code=False`. Acoustic events are persisted as separate `inferred` memory records, never as verified transcripts.
+
+No GTCRN or other noise reduction is applied by this integration. Acoustic classification is independent of ASR; preprocessing effects remain unmeasured until a separately controlled comparison is run. Neither speaker nor acoustic inference is claimed as tested with production model weights because no local model artifacts were supplied.

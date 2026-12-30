@@ -99,6 +99,17 @@ async function configure() {
     if (available.includes("faster-whisper")) $("backend").value = "faster-whisper";
     else if (available.length) $("backend").value = available[0];
 
+    const capabilities = config.capability_statuses || {};
+    const speaker = capabilities.anonymous_speaker_diarization || {};
+    const acoustic = capabilities.acoustic_event_classification || {};
+    $("speaker-diarization").disabled = !speaker.available;
+    $("acoustic-classification").disabled = !acoustic.available;
+    $("analysis-status").textContent =
+      "Anonymous speaker clustering: " + (speaker.installation_status || "UNKNOWN") +
+      " — " + (speaker.reason || "not configured") +
+      ". Acoustic classification: " + (acoustic.installation_status || "UNKNOWN") +
+      " — " + (acoustic.reason || "not configured") + ".";
+
     const mini = statuses["minicpm-o"];
     if (mini) {
       $("backend-status").textContent =
@@ -194,7 +205,9 @@ async function stopAndTranscribe() {
     const language = encodeURIComponent($("language").value);
     $("cancel").disabled = false;
     $("status").textContent = "Processing with " + backendName + " locally. No cloud fallback is available.";
-    const result = await api("/api/recognize?backend=" + backend + "&language=" + language, {
+    const speakerQuery = $("speaker-diarization").checked ? "&speaker_diarization=1" : "";
+    const acousticQuery = $("acoustic-classification").checked ? "&acoustic_classification=1" : "";
+    const result = await api("/api/recognize?backend=" + backend + "&language=" + language + speakerQuery + acousticQuery, {
       method: "POST",
       headers: {
         "Content-Type": "audio/wav",
@@ -212,6 +225,12 @@ async function stopAndTranscribe() {
     $("status").textContent = result.kind === "audio_understanding_response"
       ? "MiniCPM-o audio-understanding response saved as inferred output, not a verified transcript."
       : "Recognition saved locally.";
+    if (result.speaker_identity_claims === false) {
+      $("analysis-status").textContent += " Speaker output contains anonymous session-local clusters only; no identity claims.";
+    }
+    if (result.analysis_errors && Object.keys(result.analysis_errors).length) {
+      $("analysis-status").textContent += " Optional analysis errors: " + JSON.stringify(result.analysis_errors);
+    }
     await refreshSessions();
     $("session").value = result.session;
   } catch (error) {
