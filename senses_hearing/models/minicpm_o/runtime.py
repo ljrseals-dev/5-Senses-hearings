@@ -137,4 +137,5 @@ def verify_runtime_build(
         "platform": data.get("platform"),
         "attestation_level": data.get("attestation_level", "UNSPECIFIED"),
         "attestation_is_signed": False,
+        "compatibility_workarounds": data.get("compatibility_workarounds", []),
     }
