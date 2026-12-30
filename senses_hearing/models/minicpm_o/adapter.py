@@ -34,11 +34,31 @@ def _has_symlink_component(path: Path) -> bool:
     return False
 
 
-def _hardware_inventory() -> dict:
+def _hardware_inventory(storage_path: str | Path | None = None) -> dict:
     ram_bytes = None
     try:
         ram_bytes = int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
     except (AttributeError, OSError, ValueError):
+        pass
+    memory = {}
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        try:
+            for line in meminfo.read_text(encoding="ascii").splitlines():
+                key, _, value = line.partition(":")
+                fields = value.strip().split()
+                if key in {"MemAvailable", "SwapTotal", "SwapFree"} and fields:
+                    memory[key.lower() + "_bytes"] = int(fields[0]) * 1024
+        except (OSError, ValueError, IndexError):
+            pass
+    location = Path(storage_path).expanduser() if storage_path else Path.cwd()
+    while not location.exists() and location != location.parent:
+        location = location.parent
+    disk = {}
+    try:
+        usage = shutil.disk_usage(location)
+        disk = {"disk_total_bytes": usage.total, "disk_used_bytes": usage.used, "disk_free_bytes": usage.free}
+    except OSError:
         pass
     gpu = "not detected"
     nvidia_smi = shutil.which("nvidia-smi")
@@ -59,6 +79,10 @@ def _hardware_inventory() -> dict:
         "processor": platform.processor(),
         "cpu_count": os.cpu_count(),
         "ram_bytes": ram_bytes,
+        "ram_available_bytes": memory.get("memavailable_bytes"),
+        "swap_total_bytes": memory.get("swaptotal_bytes"),
+        "swap_free_bytes": memory.get("swapfree_bytes"),
+        **disk,
         "gpu": gpu,
     }
 
@@ -279,7 +303,7 @@ class MiniCPMOAdapter:
             "started_at_utc": started_utc,
             "manifest_verification": None,
             "runtime_verification": None,
-            "hardware": _hardware_inventory(),
+            "hardware": _hardware_inventory(self.manifest_path.parent),
             "audio": None,
             "offline_verification": {"status": "NOT_RUN"},
             "inference": None,
