@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 import tempfile
@@ -9,6 +11,7 @@ from pathlib import Path
 from senses_hearing.models.minicpm_o.adapter import MiniCPMOAdapter
 from senses_hearing.models.minicpm_o.manifest import ManifestError, verify_manifest
 from senses_hearing.models.minicpm_o.runtime import RuntimeVerificationError, verify_runtime_build
+from senses_hearing.acceptance import main as acceptance_main
 
 
 MODEL_REVISION = "409762fc4236f3ed9b1e32bbcd68522a6ca4817f"
@@ -181,6 +184,29 @@ class MiniCPMOAdapterGateTests(unittest.TestCase):
         result = adapter.infer("/missing/audio.wav", offline=False)
         self.assertEqual(result["status"], "BLOCKED")
         self.assertIn("--offline", result["reason"])
+
+    def test_acceptance_cli_accepts_minicpm_o_and_writes_blocked_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = make_manifest(root, license_status="REVIEW_REQUIRED")
+            audio = root / "sample.wav"
+            write_wav(audio)
+            output = root / "reports"
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                code = acceptance_main([
+                    "--model-type", "minicpm-o",
+                    "--model-name", "minicpm-o-5.5",
+                    "--manifest", str(manifest),
+                    "--audio", str(audio),
+                    "--offline",
+                    "--report-dir", str(output),
+                ])
+            self.assertEqual(code, 1)
+            report_path = next(output.glob("acceptance-*.json"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertEqual(report["model_type"], "minicpm-o")
 
 
 if __name__ == "__main__":
