@@ -40,8 +40,16 @@ class ModelRegistry:
         self.max_bytes = int(max_bytes)
         self.root.mkdir(parents=True, exist_ok=True)
 
+    def _model_dir(self, name: str) -> Path:
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name):
+            raise ValueError("model name must be a safe 1-64 character identifier")
+        path = self.root / name
+        if path.parent != self.root or path.is_symlink():
+            raise ModelRegistryError("model path is unsafe")
+        return path
+
     def _manifest(self, name: str) -> dict:
-        path = self.root / name / "manifest.json"
+        path = self._model_dir(name) / "manifest.json"
         try:
             return json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -50,6 +58,8 @@ class ModelRegistry:
     def used_bytes(self) -> int:
         total = 0
         for manifest_path in self.root.glob("*/manifest.json"):
+            if manifest_path.is_symlink() or manifest_path.parent.is_symlink():
+                raise ModelRegistryError("registry contains a symlink")
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
                 total += int(manifest.get("total_bytes", 0))
@@ -130,7 +140,7 @@ class ModelRegistry:
 
     def verify(self, name: str) -> dict:
         manifest = self._manifest(name)
-        directory = self.root / name
+        directory = self._model_dir(name)
         for relative, expected in manifest.get("files", {}).items():
             path = directory / relative
             if not path.is_file() or path.is_symlink():
@@ -158,9 +168,9 @@ class ModelRegistry:
         return result
 
     def remove(self, name: str) -> bool:
-        path = self.root / name
-        if not path.is_dir() or path.is_symlink():
+        path = self._model_dir(name)
+        if not path.is_dir():
             return False
-        self.verify(name)
+        # Explicit deletion remains possible even when integrity verification fails.
         shutil.rmtree(path)
         return True
