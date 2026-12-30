@@ -30,6 +30,7 @@ ROOT = pathlib.Path.cwd()
 MAX_BYTES = 44 + 16000 * 2 * 30
 ACTIVE_REQUESTS: dict[str, dict] = {}
 ACTIVE_LOCK = threading.Lock()
+MINICPM_INFERENCE_LOCK = threading.Lock()
 
 
 def _sha256(path: pathlib.Path) -> str:
@@ -570,6 +571,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(409, {"error": "request id is already active"})
             ACTIVE_REQUESTS[request_id] = {"event": cancel_event, "session": None}
 
+        minicpm_lock_acquired = False
         try:
             payload = self.rfile.read(size)
             if len(payload) != size:
@@ -578,6 +580,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(409, {"error": "request cancelled; no data stored"})
 
             backend = query.get("backend", ["faster-whisper"])[0]
+            if backend == "minicpm-o":
+                if not MINICPM_INFERENCE_LOCK.acquire(blocking=False):
+                    return self.reply(429, {"error": "MiniCPM-o runtime is busy; one local inference at a time"})
+                minicpm_lock_acquired = True
             language = query.get("language", ["auto"])[0]
             if language == "auto":
                 language = None
@@ -779,6 +785,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.reply(500, {"error": "local recognition failed; inspect local server logs"})
         finally:
+            if minicpm_lock_acquired:
+                MINICPM_INFERENCE_LOCK.release()
             with ACTIVE_LOCK:
                 ACTIVE_REQUESTS.pop(request_id, None)
 
