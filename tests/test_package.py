@@ -8,6 +8,7 @@ class PackageTests(unittest.TestCase):
     def test_installed_web_and_vendored_codec_resources_exist(self):
         package = files("senses_hearing")
         self.assertTrue(package.joinpath("page.html").is_file())
+        self.assertTrue(package.joinpath("app.html").is_file())
         self.assertTrue(package.joinpath("_vendor/perception_codec_5_6.py").is_file())
         self.assertTrue(package.joinpath("_vendor/LICENSE").is_file())
 
