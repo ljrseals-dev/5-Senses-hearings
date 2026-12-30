@@ -29,8 +29,7 @@ weights. WAV input to the new backend is mono 16 kHz PCM16.
 
 Tell people before recording them and obtain each participant's consent. A browser
 checkbox is an acknowledgement, not proof of participant consent. The bridge binds
-to 127.0.0.1. Server-side consent enforcement and cancellation on consent withdrawal
-are implemented in PR #1 and are not yet present on main until that PR is merged.
+to 127.0.0.1. Server-side consent enforcement, browser acknowledgement, and cancellation with discard on consent withdrawal are implemented in the local bridge and browser UI.
 
     python -m senses_hearing.bridge
 
