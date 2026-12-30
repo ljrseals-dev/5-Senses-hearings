@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "model": {
+    "name": "MiniCPM-o 5.5",
+    "architecture": "35B-A3B mixture-of-experts",
+    "repository": "https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf",
+    "immutable_revision": "409762fc4236f3ed9b1e32bbcd68522a6ca4817f",
+    "weight_format": "GGUF",
+    "quantization": "Q4_K_M language model; F16 modality components",
+    "license": "Apache-2.0",
+    "license_review_status": "REVIEW_REQUIRED",
+    "license_note": "Apache-2.0 is declared by the upstream model repository. Per-file and transitive artifact review has not been completed by Hearings.",
+    "upstream_manifest_source": {
+      "repository": "https://github.com/OpenBMB/CPM-o-Desktop",
+      "repository_revision": "9a547d9a693aeedff0eb2c98dd7d31d8c1c5e50e5bbf571cab78625515a208e0",
+      "path": "packages/admin-server/src/o55/hubs.ts",
+      "blob_sha256": "7ff976103dece3dd4dd008d8125c5fee750c9ef3b1e0f643e02cd224405bc9f5"
+    }
+  },
+  "runtime": {
+    "name": "llama.cpp-omni",
+    "repository": "https://github.com/OpenBMB/llama.cpp-omni",
+    "immutable_revision": "151327f1755f0f63c5dd5e3b7ad1245d160ae09f",
+    "upstream_desktop_build_profile": "macOS Metal (-DGGML_METAL=ON)",
+    "linux_build_profile": "NOT_SELECTED_OR_VERIFIED",
+    "status": "CANDIDATE_NOT_INSTALLED_OR_VERIFIED",
+    "upstream_runtime_source": {
+      "repository": "https://github.com/OpenBMB/CPM-o-Desktop",
+      "repository_revision": "9a547d9a693aeedff0eb2c98dd7d31d8c1c5e50e5bbf571cab78625515a208e0",
+      "path": "packages/admin-server/src/o55/prepare.ts",
+      "blob_sha256": "bd0cf964ba09a2ac791c6ba95dee605850b1f7937047d4f77613c86fc09e6f63"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "tts/MiniCPM-o-5_5-projector-F16.gguf",
+      "size_bytes": 4331808,
+      "sha256": "3e60e7ecb957016c24c502f23358af95127116e6010445439ef063176f7353fd"
+    },
+    {
+      "path": "token2wav-gguf/flow_extra.gguf",
+      "size_bytes": 13663232,
+      "sha256": "df73ff4e43f7b1f96b8ffcf546c5d0fc49fa177c3d9f6d5c4b9acfe9e61c4905"
+    },
+    {
+      "path": "token2wav-gguf/causal_hift.gguf",
+      "size_bytes": 83079104,
+      "sha256": "9bbba4ea8d102c6c31d20d889c054c3845eb99c5180959acd8b5f234a8415a73"
+    },
+    {
+      "path": "token2wav-gguf/encoder.gguf",
+      "size_bytes": 151338848,
+      "sha256": "b8184d7a78d5bc40ae88aee946fdec898f4dd07f10fc966258dc951dc5db93b8"
+    },
+    {
+      "path": "token2wav-gguf/prompt_cache.gguf",
+      "size_bytes": 211612928,
+      "sha256": "419aeed1da6d65e37453b93e3f71637176ac3fc04900f59151b8dd0aa6ed3486"
+    },
+    {
+      "path": "token2wav-gguf/flow_matching.gguf",
+      "size_bytes": 458250144,
+      "sha256": "f8d710a1bd986f2a4e8e826df42580f10b7f700150a653c4f6534d0bb8b00ad7"
+    },
+    {
+      "path": "audio/MiniCPM-o-5_5-audio-F16.gguf",
+      "size_bytes": 630791392,
+      "sha256": "b7e0f0c105a0acfd4da33c858c50e69a2bb57f68f81d8fdf89f26cd386f45cef"
+    },
+    {
+      "path": "tts/MiniCPM-o-5_5-tts-F16.gguf",
+      "size_bytes": 837197888,
+      "sha256": "124ecc2d496e5cd44a694bb47db9fbc2247d73be987e77ce979591f9be03f521"
+    },
+    {
+      "path": "vision/MiniCPM-o-5_5-vision-F16.gguf",
+      "size_bytes": 1106898496,
+      "sha256": "f7db92342114362372ad502159ff1ed2f457c04d2de0145a48ad57bfed8c7d6b"
+    },
+    {
+      "path": "MiniCPM-o-5_5-Q4_K_M.gguf",
+      "size_bytes": 21166323776,
+      "sha256": "20988ab7be8e2236c7d6fd3eed3647bb2ff240d09a8c02a3c0e94f63d194389b"
+    }
+  ],
+  "artifact_totals": {
+    "file_count": 10,
+    "total_bytes": 24663487616,
+    "total_gib": 22.96966278553009
+  },
+  "acquisition": {
+    "acquired_at_utc": null,
+    "local_files_present": false,
+    "local_hashes_verified": false,
+    "downloaded_code_executed": false
+  },
+  "acceptance": {
+    "status": "REVIEW_REQUIRED",
+    "real_inference": "NOT_RUN",
+    "offline_network_denial": "NOT_RUN",
+    "hardware_compatibility": "BLOCKED",
+    "reason": "The upstream-pinned artifact inventory is recorded for reproducibility, but no local artifact acquisition, hardware profile, runtime build, network-denied inference or acceptance test has been performed."
+  },
+  "security": {
+    "hash_integrity_is_not_trust": true,
+    "remote_code_execution_enabled": false,
+    "remote_model_fallback_allowed": false,
+    "strict_offline_proof_required": true
+  }
+}
