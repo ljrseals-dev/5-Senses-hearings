@@ -1,0 +1,79 @@
+name: minicpm-o-pinned-runtime-build
+
+on:
+  push:
+    branches:
+      - "5sh/**"
+  pull_request:
+    branches:
+      - main
+      - "5sh/**"
+    paths:
+      - "runtime/**"
+      - "scripts/build_minicpm_o_runtime.sh"
+      - "senses_hearing/models/minicpm_o/**"
+      - "senses_hearing/acceptance.py"
+      - "tests/test_minicpm_o.py"
+      - ".github/workflows/minicpm-o-runtime-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-cpu-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Hearings
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake git
+
+      - name: Record build toolchain
+        run: |
+          uname -a
+          c++ --version
+          cmake --version
+          git --version
+
+      - name: Build pinned llama.cpp-omni O5 wrapper
+        run: SENSES_HEARING_MINICPM_O_BUILD_ROOT="$RUNNER_TEMP/minicpm-o-runtime" SENSES_HEARING_BUILD_JOBS=2 bash scripts/build_minicpm_o_runtime.sh
+
+      - name: Verify wrapper CLI without model weights
+        run: |
+          "$RUNNER_TEMP/minicpm-o-runtime/build/bin/llama-omni-cli" --help
+          "$RUNNER_TEMP/minicpm-o-runtime/build/bin/senses-hearing-omni-cli" --help
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "minicpm-o-runtime/build/bin"
+          binary = root / "senses-hearing-omni-cli"
+          upstream_cli = root / "llama-omni-cli"
+          sidecar = root / "senses-hearing-omni-cli.build.json"
+          data = json.loads(sidecar.read_text())
+          assert binary.is_file() and upstream_cli.is_file()
+          assert data["runtime_revision"] == "151327f1755f0f63c5dd5e3b7ad1245d160ae09f"
+          assert data["upstream_cli_sha256"]
+          assert data["runtime_pipeline"] == "MiniCPM-o-5_5"
+          assert data["model_weights_downloaded"] is False
+          print("pinned_runtime_build=VERIFIED")
+          print("model_weights_downloaded=false")
+          PY
+
+      - name: Run MiniCPM-o manifest and fail-closed tests
+        run: python3 -m unittest discover -s tests -p 'test_minicpm_o*.py' -v
+
+      - name: Upload runtime build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: minicpm-o-5.5-linux-cpu-runtime
+          path: |
+            ${{ runner.temp }}/minicpm-o-runtime/build/bin/llama-omni-cli
+            ${{ runner.temp }}/minicpm-o-runtime/build/bin/senses-hearing-omni-cli
+            ${{ runner.temp }}/minicpm-o-runtime/build/bin/senses-hearing-omni-cli.build.json
+          if-no-files-found: error
+          retention-days: 7
