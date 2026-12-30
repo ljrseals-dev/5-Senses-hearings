@@ -407,6 +407,7 @@ class HearingMemory:
         audio_duration_seconds: float,
         source_audio_sha256: str,
         model_run_id: int,
+        model_run_key: str,
         provenance: dict,
     ) -> bool:
         """Store generated audio descriptions as inferred, never verified transcripts."""
@@ -416,6 +417,8 @@ class HearingMemory:
             raise ValueError("model output provenance must be a dictionary")
         if not isinstance(model_run_id, int) or model_run_id <= 0:
             raise ValueError("model_run_id must be a positive integer")
+        if not isinstance(model_run_key, str) or not re.fullmatch(r"[0-9a-f]{64}", model_run_key):
+            raise ValueError("model_run_key must be a full SHA-256")
         return self.add({
             "start": 0.0,
             "end": float(audio_duration_seconds),
@@ -427,6 +430,7 @@ class HearingMemory:
             "provenance": {
                 **provenance,
                 "model_run_id": model_run_id,
+                "model_run_key": model_run_key,
                 "source_audio_sha256": source_audio_sha256,
                 "verified_transcript": False,
             },
@@ -444,6 +448,7 @@ class HearingMemory:
             ).fetchall()
         return [{
             "id": r["id"],
+            "run_key": r["run_key"],
             "session": r["session_id"],
             "model_name": r["model_name"],
             "model_revision": r["model_revision"],
