@@ -29,6 +29,6 @@ jobs:
       - name: Verify installed package resources
         run: |
           cd /tmp
-          python -c "from importlib.resources import files; import senses_hearing; assert files('senses_hearing').joinpath('page.html').is_file(); assert files('senses_hearing').joinpath('_vendor/perception_codec_5_6.py').is_file(); print('installed package resources OK')"
+          python -c "from importlib.resources import files; import senses_hearing; assert files('senses_hearing').joinpath('page.html').is_file(); assert files('senses_hearing').joinpath('app.html').is_file(); assert files('senses_hearing').joinpath('_vendor/perception_codec_5_6.py').is_file(); print('installed package resources OK')"
       - name: Run full test suite
         run: python -m unittest discover -s tests -v

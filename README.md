@@ -68,3 +68,11 @@ Whisper, ONNX speaker embeddings and acoustic classification. Install with
 python -m pip install . and use the senses-hearing, senses-hearing-bridge and
 senses-hearing-recognize entry points. See docs/INSTALLATION.md for offline
 wheelhouse instructions and platform verification boundaries.
+
+## Local browser app and model registry
+
+Launch the localhost-only browser interface with senses-hearing-local. It includes
+consent-gated recording, backend/language selection, session browsing, search,
+JSONL export and deletion. The local model registry requires pinned revisions,
+licenses, provenance and caller-supplied SHA-256 checksums; it rejects pickle
+artifacts and never downloads models. See docs/LOCAL_APP_AND_MODELS.md.

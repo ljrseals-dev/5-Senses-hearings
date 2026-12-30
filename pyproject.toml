@@ -31,6 +31,7 @@ all = [
 [project.scripts]
 senses-hearing = "senses_hearing:main"
 senses-hearing-bridge = "senses_hearing.bridge:main"
+senses-hearing-local = "senses_hearing.local_app:main"
 senses-hearing-recognize = "senses_hearing.cli:main"
 
 [tool.setuptools.packages.find]
@@ -38,4 +39,4 @@ where = ["."]
 include = ["senses_hearing*"]
 
 [tool.setuptools.package-data]
-senses_hearing = ["page.html", "_vendor/LICENSE"]
+senses_hearing = ["page.html", "app.html", "_vendor/LICENSE"]
