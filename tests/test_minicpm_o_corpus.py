@@ -15,6 +15,14 @@ from scripts.run_minicpm_o_corpus import compute_der_approx, output_kind_for_mod
 
 
 class MiniCPMOAudioCorpusTests(unittest.TestCase):
+    def test_corpus_manifest_pins_revision_and_required_augmentation_classes(self):
+        manifest = json.loads((FIXTURES_DIR / "corpus.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["dataset"]["revision"], "6e1c1eced6e68bb35b1f1d89c56478229201a2f7")
+        self.assertEqual(manifest["dataset"]["metadata_source_commit"], "45036fcc6ee2b31e8240b712be92c987b781db0a")
+        kinds = {item["kind"] for item in manifest["synthetic_augmentations"]}
+        self.assertTrue({"silence", "white_noise", "original_synthetic_music", "synthetic_environmental_rain"} <= kinds)
+        self.assertEqual(manifest["fixtures"]["expected_count"], 26)
+
     def test_pinned_corpus_has_26_attributed_multilingual_fixtures(self):
         fixtures = load_fixtures()
         self.assertEqual(len(fixtures), 26)
@@ -64,6 +72,11 @@ class MiniCPMOAudioCorpusTests(unittest.TestCase):
 
     def test_metadata_directory_is_inside_repository(self):
         self.assertTrue(FIXTURES_DIR.is_dir())
+
+    def test_audio_path_traversal_is_rejected(self):
+        from scripts.prepare_minicpm_o_corpus import safe_relative_path
+        with self.assertRaises(ValueError):
+            safe_relative_path("../outside.wav")
 
 
 if __name__ == "__main__":
