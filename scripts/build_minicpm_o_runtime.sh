@@ -13,23 +13,24 @@ mkdir -p "$BUILD_ROOT"
 
 if [[ ! -d "$SOURCE_DIR/.git" ]]; then
     git clone --no-checkout "$RUNTIME_REPOSITORY" "$SOURCE_DIR"
+    git -C "$SOURCE_DIR" checkout --detach "$RUNTIME_REVISION"
+else
+    actual_revision="$(git -C "$SOURCE_DIR" rev-parse HEAD 2>/dev/null || true)"
+    if [[ "$actual_revision" != "$RUNTIME_REVISION" ]]; then
+        echo "Runtime source checkout is not the required immutable revision." >&2
+        echo "Expected: $RUNTIME_REVISION" >&2
+        echo "Actual:   ${actual_revision:-MISSING}" >&2
+        echo "Use a fresh SENSES_HEARING_MINICPM_O_BUILD_ROOT; this script will not reset or overwrite an existing checkout." >&2
+        exit 2
+    fi
 fi
 
-actual_revision="$(git -C "$SOURCE_DIR" rev-parse HEAD 2>/dev/null || true)"
-if [[ "$actual_revision" != "$RUNTIME_REVISION" ]]; then
-    echo "Runtime source checkout is not the required immutable revision." >&2
-    echo "Expected: $RUNTIME_REVISION" >&2
-    echo "Actual:   ${actual_revision:-MISSING}" >&2
-    echo "Use a fresh SENSES_HEARING_MINICPM_O_BUILD_ROOT; this script will not reset or overwrite an existing checkout." >&2
-    exit 2
-fi
+git -C "$SOURCE_DIR" submodule update --init --recursive
 
 if [[ -n "$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all)" ]]; then
     echo "Runtime source checkout is dirty; refusing to build." >&2
     exit 2
 fi
-
-git -C "$SOURCE_DIR" submodule update --init --recursive
 
 cmake -S "$REPO_ROOT/runtime" -B "$BUILD_DIR" \
     -DLLAMA_OMNI_SOURCE_DIR="$SOURCE_DIR" \
