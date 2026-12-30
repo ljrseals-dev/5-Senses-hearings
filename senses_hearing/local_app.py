@@ -131,11 +131,14 @@ def minicpm_o_status() -> dict:
         status["declared_artifact_count"] = manifest.get("declared_artifact_count")
         if manifest["status"] != "VERIFIED":
             status["installation_status"] = manifest["status"]
-            status["reason"] = (
-                "model license review is not approved"
-                if manifest["status"] == "REVIEW_REQUIRED"
-                else "model artifacts are missing or failed integrity verification"
-            )
+            blockers = []
+            if manifest.get("license_review_status") != "APPROVED":
+                blockers.append("model license review is not approved")
+            if manifest.get("missing_artifacts"):
+                blockers.append(f"{len(manifest['missing_artifacts'])} model artifacts are missing")
+            if manifest.get("failures"):
+                blockers.append(f"{len(manifest['failures'])} model artifact integrity failures")
+            status["reason"] = "; ".join(blockers) or "model manifest is not verified"
             return status
     except (ManifestError, OSError) as exc:
         status["installation_status"] = "MANIFEST_INVALID_OR_MISSING"
@@ -414,6 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": "invalid request id"})
         cancel_event = threading.Event()
         with ACTIVE_LOCK:
+            if request_id in ACTIVE_REQUESTS:
+                return self.reply(409, {"error": "request id is already active"})
             ACTIVE_REQUESTS[request_id] = {"event": cancel_event, "session": None}
 
         try:
