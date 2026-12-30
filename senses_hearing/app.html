@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5-Senses Hearing — Local</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui}
+body{max-width:54rem;margin:auto;padding:1rem;line-height:1.5}
+fieldset,section{border:1px solid #888;border-radius:.6rem;padding:.9rem;margin:1rem 0}
+button,input,select{font:inherit;padding:.45rem;margin:.2rem}
+button:disabled{opacity:.5}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto}
+#status{font-weight:650}
+.grid{display:flex;gap:.8rem;flex-wrap:wrap;align-items:end}
+.grid label{display:grid;gap:.2rem}
+</style>
+</head>
+<body>
+<h1>5-Senses Hearing</h1>
+<p>Local microphone capture, offline recognition and searchable auditory memory.
+Recognition begins only after capture is stopped; no audio is uploaded to a cloud service.</p>
+<fieldset>
+<legend>Recording consent</legend>
+<label><input type="checkbox" id="consent"> I confirm that every participant has been informed and has consented to this recording.</label>
+<p id="status" role="status">Microphone inactive</p>
+<div class="grid">
+<label>Recognition backend<select id="backend"></select></label>
+<label>Language<select id="language">
+<option value="auto">Automatic identification</option><option value="en">English</option>
+<option value="es">Spanish</option><option value="fr">French</option>
+<option value="de">German</option><option value="it">Italian</option>
+<option value="pt">Portuguese</option><option value="zh">Chinese</option>
+<option value="ja">Japanese</option><option value="ko">Korean</option>
+<option value="ar">Arabic</option><option value="ru">Russian</option>
+</select></label>
+</div>
+<button id="start" disabled>Start recording</button>
+<button id="stop" disabled>Stop and transcribe</button>
+</fieldset>
+<section>
+<h2>Transcription</h2>
+<p>Speaker labels remain unknown unless speaker processing is explicitly run. Model scores are raw diagnostics, not verified confidence.</p>
+<pre id="transcript" aria-live="polite">No transcription yet.</pre>
+</section>
+<section>
+<h2>Auditory memory</h2>
+<div class="grid">
+<label>Search words<input id="query" placeholder="search transcripts"></label>
+<label>Session<select id="session"><option value="">All sessions</option></select></label>
+</div>
+<button id="search">Search memory</button>
+<button id="refresh">Refresh sessions</button>
+<button id="export">Export JSONL</button>
+<button id="delete" disabled>Delete selected session</button>
+<pre id="results" aria-live="polite"></pre>
+</section>
+<script>
+const $ = id => document.getElementById(id);
+let live = null, activeEnd = null, finishTimer = null;
+const show = (id, value) => $(id).textContent =
+  typeof value === "string" ? value : JSON.stringify(value, null, 2);
+
+async function api(url, options = {}) {
+  const response = await fetch(url, options);
+  const data = response.headers.get("Content-Type")?.includes("json")
+    ? await response.json() : await response.text();
+  if (!response.ok) throw new Error(data.error || "Local request failed");
+  return data;
+}
+
+async function configure() {
+  try {
+    const config = await api("/api/config");
+    $("backend").replaceChildren();
+    for (const name of config.backends) {
+      const option = document.createElement("option");
+      option.value = name; option.textContent = name;
+      $("backend").append(option);
+    }
+    if (!config.backends.length) {
+      const option = document.createElement("option");
+      option.value = ""; option.textContent = "No local backend configured";
+      $("backend").append(option);
+    }
+    $("start").disabled = !config.backends.length;
+  } catch (error) { show("transcript", error.message); }
+}
+
+function makeWav(chunks) {
+  const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const view = new DataView(new ArrayBuffer(44 + length * 2));
+  const put = (offset, value) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+  put(0, "RIFF"); view.setUint32(4, 36 + length * 2, true);
+  put(8, "WAVEfmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  put(36, "data"); view.setUint32(40, length * 2, true);
+  let offset = 44;
+  for (const chunk of chunks) for (const sample of chunk) {
+    view.setInt16(offset, Math.max(-1, Math.min(1, sample)) * 32767, true);
+    offset += 2;
+  }
+  return new Blob([view], {type: "audio/wav"});
+}
+
+async function record() {
+  if (!$("consent").checked) throw new Error("Recording consent is required.");
+  const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+  if (!$("consent").checked) {
+    stream.getTracks().forEach(track => track.stop());
+    throw new Error("Consent was withdrawn before recording began.");
+  }
+  const context = new AudioContext({sampleRate: 16000});
+  const node = context.createScriptProcessor(4096, 1, 1), chunks = [];
+  node.onaudioprocess = event => chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+  context.createMediaStreamSource(stream).connect(node);
+  node.connect(context.destination);
+  $("status").textContent = "Recording — microphone active";
+  let ended = false;
+  return async discard => {
+    if (ended) return null;
+    ended = true;
+    node.disconnect(); stream.getTracks().forEach(track => track.stop());
+    await context.close();
+    $("status").textContent = discard
+      ? "Consent withdrawn — recording discarded"
+      : "Recording stopped — transcribing locally";
+    return discard ? null : makeWav(chunks);
+  };
+}
+
+async function stopAndTranscribe() {
+  if (!live) return;
+  const end = live; live = null; activeEnd = null;
+  clearTimeout(finishTimer);
+  $("start").disabled = false; $("stop").disabled = true;
+  try {
+    const wav = await end(false);
+    if (!wav) return;
+    const backend = encodeURIComponent($("backend").value);
+    const language = encodeURIComponent($("language").value);
+    const result = await api("/api/recognize?backend=" + backend + "&language=" + language, {
+      method: "POST",
+      headers: {"Content-Type": "audio/wav", "X-Recording-Consent": "granted"},
+      body: wav
+    });
+    show("transcript", result);
+    $("status").textContent = "Transcription saved locally";
+    await refreshSessions();
+    $("session").value = result.session;
+  } catch (error) {
+    show("transcript", error.message);
+    $("status").textContent = "Microphone inactive";
+  }
+}
+
+$("start").onclick = async () => {
+  try {
+    $("start").disabled = true;
+    live = await record(); activeEnd = live;
+    $("stop").disabled = false;
+    finishTimer = setTimeout(stopAndTranscribe, 29000);
+  } catch (error) {
+    activeEnd = null; $("start").disabled = false;
+    $("status").textContent = "Microphone inactive";
+    show("transcript", error.message);
+  }
+};
+$("stop").onclick = stopAndTranscribe;
+$("consent").addEventListener("change", () => {
+  if (!$("consent").checked && activeEnd) {
+    const end = activeEnd; activeEnd = null; live = null;
+    clearTimeout(finishTimer);
+    $("start").disabled = false; $("stop").disabled = true;
+    void end(true);
+  } else if (!$("consent").checked) {
+    $("status").textContent = "Consent withdrawn — no new recording can start";
+  }
+});
+
+async function refreshSessions() {
+  const sessions = await api("/api/sessions");
+  const selected = $("session").value;
+  $("session").replaceChildren(new Option("All sessions", ""));
+  for (const item of sessions) {
+    const option = new Option(item.session + " (" + item.segment_count + ")", item.session);
+    $("session").append(option);
+  }
+  if (sessions.some(item => item.session === selected)) $("session").value = selected;
+  $("delete").disabled = !$("session").value;
+  show("results", sessions);
+}
+$("refresh").onclick = async () => {
+  try { await refreshSessions(); } catch (error) { show("results", error.message); }
+};
+$("search").onclick = async () => {
+  try {
+    const query = encodeURIComponent($("query").value);
+    const session = encodeURIComponent($("session").value);
+    show("results", await api("/api/recall?q=" + query + (session ? "&session=" + session : "")));
+  } catch (error) { show("results", error.message); }
+};
+$("session").onchange = () => $("delete").disabled = !$("session").value;
+$("export").onclick = async () => {
+  try {
+    const session = encodeURIComponent($("session").value);
+    const response = await fetch("/api/export" + (session ? "?session=" + session : ""));
+    if (!response.ok) throw new Error("Export failed");
+    const blob = await response.blob();
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "auditory-memory.jsonl";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  } catch (error) { show("results", error.message); }
+};
+$("delete").onclick = async () => {
+  const session = $("session").value;
+  if (!session || !confirm("Delete transcripts and database recording references for " + session + "?")) return;
+  try {
+    await api("/api/forget?session=" + encodeURIComponent(session), {method: "POST"});
+    $("session").value = "";
+    await refreshSessions();
+    show("results", "Session deleted. Referenced audio files are not deleted automatically.");
+  } catch (error) { show("results", error.message); }
+};
+configure();
+refreshSessions().catch(error => show("results", error.message));
+</script>
+</body>
+</html>
