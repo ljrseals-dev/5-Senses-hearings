@@ -179,16 +179,19 @@ async function stopAndTranscribe() {
   if (!live || activeRequestId) return;
   const end = live; live = null; activeEnd = null;
   clearTimeout(finishTimer);
+  activeRequestId = crypto.randomUUID();
+  activeController = new AbortController();
+  cancelRequested = false;
   $("start").disabled = true; $("stop").disabled = true;
   try {
     const wav = await end(false);
-    if (!wav) return;
+    if (!wav || cancelRequested || !$("consent").checked) {
+      if (!$("consent").checked) cancelRequested = true;
+      return;
+    }
     const backendName = $("backend").value;
     const backend = encodeURIComponent(backendName);
     const language = encodeURIComponent($("language").value);
-    activeRequestId = crypto.randomUUID();
-    activeController = new AbortController();
-    cancelRequested = false;
     $("cancel").disabled = false;
     $("status").textContent = "Processing with " + backendName + " locally. No cloud fallback is available.";
     const result = await api("/api/recognize?backend=" + backend + "&language=" + language, {
