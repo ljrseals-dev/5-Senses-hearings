@@ -1,4 +1,6 @@
+import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -48,6 +50,26 @@ class NetworkIsolationTests(unittest.TestCase):
         self.assertEqual(report["status"], "BLOCKED")
         self.assertEqual(report["network_isolation"]["status"], "BLOCKED")
         self.assertIn("scripts/run_network_denied.sh", report["error"])
+
+
+    def test_network_denial_wrapper_fails_closed_when_unshare_is_missing(self):
+        wrapper = ROOT / "scripts" / "run_network_denied.sh"
+        with tempfile.TemporaryDirectory() as folder:
+            bindir = Path(folder)
+            uname = bindir / "uname"
+            identity = bindir / "id"
+            uname.write_text("#!/bin/sh\\nprintf Linux\\n", encoding="utf-8")
+            identity.write_text("#!/bin/sh\\nprintf 1000\\n", encoding="utf-8")
+            uname.chmod(0o755)
+            identity.chmod(0o755)
+            result = subprocess.run(
+                ["/bin/bash", str(wrapper), "--", "true"],
+                env={**os.environ, "PATH": str(bindir)},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 3)
+            self.assertIn("BLOCKED", result.stderr)
 
     def test_network_denial_wrapper_has_valid_shell_syntax(self):
         wrapper = ROOT / "scripts" / "run_network_denied.sh"
