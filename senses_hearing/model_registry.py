@@ -50,6 +50,8 @@ class ModelRegistry:
 
     def _manifest(self, name: str) -> dict:
         path = self._model_dir(name) / "manifest.json"
+        if path.is_symlink():
+            raise ModelRegistryError("registry manifest may not be a symlink")
         try:
             return json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -142,8 +144,16 @@ class ModelRegistry:
         manifest = self._manifest(name)
         directory = self._model_dir(name)
         for relative, expected in manifest.get("files", {}).items():
-            path = directory / relative
-            if not path.is_file() or path.is_symlink():
+            rel = Path(relative)
+            if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+                raise ModelRegistryError(f"unsafe manifest path: {relative}")
+            path = directory / rel
+            parent = directory
+            for part in rel.parts[:-1]:
+                parent = parent / part
+                if parent.is_symlink():
+                    raise ModelRegistryError(f"model path contains a symlink: {relative}")
+            if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(directory):
                 raise ModelRegistryError(f"model file missing or unsafe: {relative}")
             if path.stat().st_size != expected["size"]:
                 raise ModelRegistryError(f"model file size mismatch: {relative}")
