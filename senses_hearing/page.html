@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5-Senses hearing</title>
+<style>body{font:16px system-ui;max-width:40rem;margin:auto;padding:1rem}button,input{font:inherit;padding:.4rem;margin:.2rem}pre{white-space:pre-wrap}</style>
+<h1>Hearing</h1>
+<p><input id="word" placeholder="word to teach"><button id="teach">Teach (2 s)</button></p>
+<p><button id="start">Start listening</button><button id="stop" disabled>Stop</button>
+<label><input type="checkbox" id="save"> keep audio</label></p>
+<p><input id="q" placeholder="search memory"><button id="find">Recall</button></p>
+<pre id="out"></pre>
+<script>
+const $ = id => document.getElementById(id);
+const show = v => $('out').textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+let live;
+async function record() {
+  const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+  const ctx = new AudioContext({sampleRate: 16000});
+  const node = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
+  node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  ctx.createMediaStreamSource(stream).connect(node);
+  node.connect(ctx.destination);
+  return async () => {
+    node.disconnect(); stream.getTracks().forEach(t => t.stop()); await ctx.close();
+    const n = chunks.reduce((s, c) => s + c.length, 0), v = new DataView(new ArrayBuffer(44 + n * 2));
+    const text = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); text(8, 'WAVEfmt ');
+    [[16,4],[1,2],[1,2],[16000,4],[32000,4],[2,2],[16,2]].reduce((o, [x, s]) => (s === 4 ? v.setUint32(o, x, true) : v.setUint16(o, x, true), o + s), 16);
+    text(36, 'data'); v.setUint32(40, n * 2, true);
+    let o = 44;
+    for (const c of chunks) for (const x of c) { v.setInt16(o, Math.max(-1, Math.min(1, x)) * 32767, true); o += 2; }
+    return new Blob([v], {type: 'audio/wav'});
+  };
+}
+async function send(url, wav) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'audio/wav'}, body: wav});
+  show(await r.json());
+}
+$('teach').onclick = async () => {
+  const word = $('word').value.trim();
+  if (!word) return show('Type a word first');
+  try { const end = await record(); show('Say: ' + word);
+    setTimeout(async () => send('/train?word=' + encodeURIComponent(word), await end()), 2000);
+  } catch (e) { show(e.message); }
+};
+async function finish() {
+  if (!live) return;
+  const end = live; live = null; clearTimeout(finish.timer);
+  $('start').disabled = false; $('stop').disabled = true;
+  await send('/hear?save=' + ($('save').checked ? 1 : 0), await end());
+}
+$('start').onclick = async () => {
+  try { $('start').disabled = true; live = await record(); $('stop').disabled = false;
+    show('Listening, up to 29 seconds'); finish.timer = setTimeout(finish, 29000);
+  } catch (e) { $('start').disabled = false; show(e.message); }
+};
+$('stop').onclick = finish;
+$('find').onclick = async () => show(await (await fetch('/recall?q=' + encodeURIComponent($('q').value))).json());
+</script>
