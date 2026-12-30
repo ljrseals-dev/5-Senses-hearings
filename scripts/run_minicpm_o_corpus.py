@@ -7,6 +7,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from scripts.prepare_minicpm_o_corpus import safe_relative_path
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES_DIR = ROOT / "tests" / "fixtures" / "minicpm_o"
 
@@ -157,7 +159,11 @@ def main(argv: list[str] | None = None) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for fixture in load_fixtures():
-        audio_path = corpus_dir / fixture["audio_file"]
+        relative = safe_relative_path(fixture["audio_file"])
+        audio_path = corpus_dir / relative
+        if audio_path.is_symlink() or not audio_path.resolve().is_relative_to(corpus_dir):
+            results.append({"fixture_id": fixture["fixture_id"], "status": "FAILED", "reason": "audio path symlink/escape rejected"})
+            continue
         if not audio_path.is_file():
             results.append({
                 "fixture_id": fixture["fixture_id"],
@@ -177,7 +183,11 @@ def main(argv: list[str] | None = None) -> int:
         if acquisition.is_file():
             metadata = json.loads(acquisition.read_text(encoding="utf-8"))
             for fixture in metadata.get("synthetic", []):
-                audio_path = corpus_dir / fixture["path"]
+                relative = safe_relative_path(fixture["path"])
+                audio_path = corpus_dir / relative
+                if audio_path.is_symlink() or not audio_path.resolve().is_relative_to(corpus_dir):
+                    results.append({"fixture_id": fixture["id"], "status": "FAILED", "reason": "synthetic audio path symlink/escape rejected"})
+                    continue
                 if not audio_path.is_file():
                     results.append({"fixture_id": fixture["id"], "status": "BLOCKED", "reason": "synthetic fixture missing"})
                     continue
