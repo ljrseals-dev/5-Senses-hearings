@@ -128,6 +128,114 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(memory.sessions(), [])
         memory.close()
 
+
+    def _add_minicpm_record(self, memory, session="mini-session"):
+        audio_hash = "a" * 64
+        run_id = memory.add_model_run(
+            session,
+            model_name="minicpm-o-5.5",
+            model_revision="409762fc4236f3ed9b1e32bbcd68522a6ca4817f",
+            runtime_revision="151327f1755f0f63c5dd5e3b7ad1245d160ae09f",
+            artifact_hashes={"MiniCPM-o-5_5-Q4_K_M.gguf": "b" * 64},
+            source_audio_sha256=audio_hash,
+            audio_duration_seconds=1.25,
+            inference_duration_seconds=0.75,
+            real_time_factor=0.6,
+            peak_rss_bytes=123456,
+            inference_settings={"context_size": 4096, "gpu_layers": 0, "offline": True},
+            speaker_uncertainty={"status": "unknown", "identity_claim": False},
+            acceptance_record={
+                "status": "PASSED_WITH_LIMITATIONS",
+                "offline_verification": {"status": "VERIFIED"},
+                "actual_output": {"text": "A person closes a door."},
+            },
+        )
+        run = memory.model_runs(session)[0]
+        memory.add_recording_reference(
+            session,
+            f"ephemeral:sha256/{audio_hash}",
+            sha256=audio_hash,
+            retained=False,
+            provenance={"retention": "not-retained", "source": "local-microphone"},
+        )
+        memory.add_model_output(
+            session,
+            "A person closes a door.",
+            audio_duration_seconds=1.25,
+            source_audio_sha256=audio_hash,
+            model_run_id=run_id,
+            model_run_key=run["run_key"],
+            provenance={
+                "model_revision": run["model_revision"],
+                "runtime_revision": run["runtime_revision"],
+                "artifact_hashes": run["artifact_hashes"],
+                "inference_settings": run["inference_settings"],
+                "speaker_uncertainty": run["speaker_uncertainty"],
+            },
+        )
+        return run_id, audio_hash
+
+    def test_minicpm_output_is_inferred_with_full_model_provenance(self):
+        memory = HearingMemory()
+        run_id, audio_hash = self._add_minicpm_record(memory)
+        hit = memory.recall("door")[0]
+        self.assertEqual(hit["transcript_kind"], "inferred")
+        self.assertEqual(hit["source"], "minicpm-o")
+        self.assertFalse(hit["provenance"]["verified_transcript"])
+        self.assertEqual(hit["provenance"]["source_audio_sha256"], audio_hash)
+        self.assertEqual(hit["provenance"]["model_run_id"], run_id)
+        self.assertEqual(len(memory.model_runs("mini-session")), 1)
+        run = memory.model_runs("mini-session")[0]
+        self.assertEqual(run["model_revision"], "409762fc4236f3ed9b1e32bbcd68522a6ca4817f")
+        self.assertEqual(run["runtime_revision"], "151327f1755f0f63c5dd5e3b7ad1245d160ae09f")
+        self.assertEqual(run["peak_rss_bytes"], 123456)
+        self.assertEqual(memory.recording_references("mini-session")[0]["retained"], False)
+        memory.close()
+
+    def test_blocked_or_mocked_model_run_cannot_be_persisted(self):
+        memory = HearingMemory()
+        with self.assertRaisesRegex(ValueError, "successful acceptance"):
+            memory.add_model_run(
+                "blocked-session",
+                model_name="minicpm-o-5.5",
+                model_revision="409762fc4236f3ed9b1e32bbcd68522a6ca4817f",
+                runtime_revision="151327f1755f0f63c5dd5e3b7ad1245d160ae09f",
+                artifact_hashes={"model.gguf": "b" * 64},
+                source_audio_sha256="a" * 64,
+                audio_duration_seconds=1.0,
+                inference_duration_seconds=0.0,
+                real_time_factor=0.0,
+                peak_rss_bytes=None,
+                inference_settings={"offline": True},
+                speaker_uncertainty={"status": "unknown"},
+                acceptance_record={"status": "BLOCKED"},
+            )
+        self.assertEqual(memory.model_runs(), [])
+        memory.close()
+
+    def test_model_run_and_inferred_output_export_import(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "model-run.jsonl"
+            first = HearingMemory()
+            self._add_minicpm_record(first)
+            self.assertEqual(first.export_jsonl(path), 3)
+            second = HearingMemory()
+            result = second.import_jsonl(path)
+            self.assertEqual(result["added"], 3)
+            self.assertEqual(len(second.model_runs("mini-session")), 1)
+            self.assertEqual(second.recall("door")[0]["transcript_kind"], "inferred")
+            self.assertFalse(second.recording_references("mini-session")[0]["retained"])
+            first.close()
+            second.close()
+
+    def test_session_deletion_cascades_to_model_run_and_ephemeral_reference(self):
+        memory = HearingMemory()
+        self._add_minicpm_record(memory)
+        self.assertEqual(memory.delete_session("mini-session"), 1)
+        self.assertEqual(memory.model_runs("mini-session"), [])
+        self.assertEqual(memory.recording_references("mini-session"), [])
+        self.assertEqual(memory.recall("door"), [])
+        memory.close()
     def test_rejects_invalid_transcript_kind_and_nonfinite_confidence(self):
         memory = HearingMemory()
         with self.assertRaisesRegex(ValueError, "transcript_kind"):
