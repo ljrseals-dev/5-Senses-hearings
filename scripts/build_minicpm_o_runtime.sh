@@ -122,6 +122,9 @@ data = {
     "built_at_utc": datetime.now(timezone.utc).isoformat(),
     "attestation_level": "LOCAL_UNSIGNED_BUILD_RECORD",
     "model_weights_downloaded": False,
+    "compatibility_workarounds": [
+        "GNU C++ only: -fpermissive scoped to upstream src/llama-model-loader.cpp for duplicate explicit template instantiation at pinned revision"
+    ],
 }
 manifest_path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 print(f"runtime_binary={binary}")
