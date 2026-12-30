@@ -5,6 +5,17 @@ if(NOT DEFINED LLAMA_OMNI_SOURCE_DIR OR NOT EXISTS "${LLAMA_OMNI_SOURCE_DIR}/too
     message(FATAL_ERROR "LLAMA_OMNI_SOURCE_DIR must point to the pinned llama.cpp-omni checkout")
 endif()
 
+# GCC diagnoses a redundant explicit template instantiation in the pinned
+# upstream loader. Apply the compiler's suggested compatibility flag only to
+# that upstream translation unit. Set this before add_subdirectory so the
+# source property is inherited by the upstream directory.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(
+        "${LLAMA_OMNI_SOURCE_DIR}/src/llama-model-loader.cpp"
+        PROPERTIES COMPILE_OPTIONS "-fpermissive"
+    )
+endif()
+
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS ON CACHE BOOL "" FORCE)
