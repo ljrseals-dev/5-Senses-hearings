@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - "5sh/**"
     paths:
       - "runtime/**"
       - "scripts/build_minicpm_o_runtime.sh"
