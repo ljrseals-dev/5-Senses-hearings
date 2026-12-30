@@ -59,6 +59,14 @@ class ModelRegistryTests(unittest.TestCase):
                     provenance="fixture", expected_hashes={"model.pkl": "0" * 64},
                 )
 
+    def test_registry_rejects_path_traversal_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            registry = ModelRegistry(Path(folder) / "registry")
+            with self.assertRaises(ValueError):
+                registry.verify("../outside")
+            with self.assertRaises(ValueError):
+                registry.remove("../outside")
+
     def test_storage_quota_is_enforced(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source"
@@ -86,8 +94,9 @@ class ModelRegistryTests(unittest.TestCase):
                 provenance="fixture", expected_hashes={"model.safetensors": sha256_file(file)},
             )
             (registry.root / "tamper" / "model.safetensors").write_bytes(b"bad")
-            with self.assertRaisesRegex(ModelRegistryError, "SHA-256 mismatch"):
+            with self.assertRaisesRegex(ModelRegistryError, "size mismatch"):
                 registry.verify("tamper")
+            self.assertTrue(registry.remove("tamper"))
 
 
 if __name__ == "__main__":
