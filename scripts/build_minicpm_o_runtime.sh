@@ -45,6 +45,7 @@ fi
 cmake -S "$REPO_ROOT/runtime" -B "$BUILD_DIR" \
     -DLLAMA_OMNI_SOURCE_DIR="$SOURCE_DIR" \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$BUILD_DIR/bin" \
     -DLLAMA_BUILD_TESTS=OFF \
     -DLLAMA_BUILD_COMMON=ON \
@@ -60,6 +61,23 @@ cmake -S "$REPO_ROOT/runtime" -B "$BUILD_DIR" \
     -DENABLE_TRT_VOCODER=OFF \
     -DENABLE_TRT_VISION=OFF \
     -DBUILD_SHARED_LIBS=OFF
+
+if grep -q 'CMAKE_CXX_COMPILER_ID:INTERNAL=GNU' "$BUILD_DIR/CMakeCache.txt"; then
+    python3 - "$BUILD_DIR/compile_commands.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+entries = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+matches = [item for item in entries if item.get("file", "").endswith("/src/llama-model-loader.cpp")]
+if len(matches) != 1:
+    raise SystemExit("expected exactly one llama-model-loader.cpp compile command")
+command = matches[0].get("command") or " ".join(matches[0].get("arguments", []))
+if "-fpermissive" not in command:
+    raise SystemExit("scoped GNU compiler workaround was not applied to llama-model-loader.cpp")
+print("upstream_gcc_compatibility_flag=VERIFIED")
+PY
+fi
 
 cmake --build "$BUILD_DIR" --target llama-omni-cli senses-hearing-omni-cli --parallel "$JOBS"
 
