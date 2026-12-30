@@ -29,8 +29,7 @@ weights. WAV input to the new backend is mono 16 kHz PCM16.
 
 Tell people before recording them and obtain each participant's consent. A browser
 checkbox is an acknowledgement, not proof of participant consent. The bridge binds
-to 127.0.0.1. Server-side consent enforcement and cancellation on consent withdrawal
-are implemented in PR #1 and are not yet present on main until that PR is merged.
+to 127.0.0.1. Server-side consent enforcement, browser acknowledgement, and cancellation with discard on consent withdrawal are implemented in the local bridge and browser UI.
 
     python -m senses_hearing.bridge
 
@@ -44,3 +43,39 @@ continuous streaming. The database is not encrypted.
 
 Whisper adapter unit tests use a mocked runtime and do not establish model accuracy.
 Real-speech benchmark measurements have not yet been collected.
+
+## Auditory memory
+
+The SQLite/FTS5 memory now stores timestamped transcript segments, session and
+speaker metadata, language, source provenance, transcript kind and optional raw
+recognizer diagnostics. Recognized, corrected, inferred and user-confirmed text
+remain distinct. See docs/AUDITORY_MEMORY.md for search filters, JSONL import/export,
+recording references, database backup/recovery, retention and deletion behavior.
+
+## Speaker and acoustic intelligence
+
+Optional local ONNX speaker embeddings support anonymous diarization and explicitly
+consented, user-labeled enrollment. Optional local Transformers audio classification
+produces timestamped acoustic event labels separately from speech transcripts.
+See docs/SPEAKER_AND_ACOUSTIC.md. These adapters are model-dependent and have not
+yet been benchmarked against real-world speaker or acoustic datasets.
+
+## Installation and CLI
+
+The project now has Python package metadata and optional dependency extras for
+Whisper, ONNX speaker embeddings and acoustic classification. Install with
+python -m pip install . and use the senses-hearing, senses-hearing-bridge and
+senses-hearing-recognize entry points. See docs/INSTALLATION.md for offline
+wheelhouse instructions and platform verification boundaries.
+
+## Local browser app and model registry
+
+Launch the localhost-only browser interface with senses-hearing-local. It includes
+consent-gated recording, backend/language selection, session browsing, search,
+JSONL export and deletion. The local model registry requires pinned revisions,
+licenses, provenance and caller-supplied SHA-256 checksums; it rejects pickle
+artifacts and never downloads models. See docs/LOCAL_APP_AND_MODELS.md.
+
+## Real model acceptance
+
+See [real model acceptance](docs/REAL_MODEL_ACCEPTANCE.md) for the offline inference command and report format. See [Prompt-Playbook-Pro integration](docs/PROMPT_PLAYBOOK_INTEGRATION.md) for the reusable engineering prompts. Model artifacts are not bundled; no capability is accepted without local model provenance, hashes and actual inference evidence.

@@ -17,7 +17,6 @@ ROOT = pathlib.Path.cwd()
 MAX_BYTES = 44 + asr.SR * 2 * 30  # 30 seconds of 16-bit mono PCM
 MAX_WORD_CHARS = 40
 LOCK = threading.Lock()
-sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "vendor/perception_codec"))
 
 
 def train(word, wav_path):
@@ -48,7 +47,7 @@ def hear(wav_path, save):
         memory.db.close()
     saved = None
     if save:
-        import perception_codec_5_6 as codec  # optional; requires scipy
+        from ._vendor import perception_codec_5_6 as codec  # optional; requires scipy
         (ROOT / "audio").mkdir(exist_ok=True)
         saved = f"audio/{session}.pcd6"
         with contextlib.redirect_stdout(io.StringIO()):
