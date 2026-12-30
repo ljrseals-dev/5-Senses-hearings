@@ -92,7 +92,7 @@ A mocked provider may be used in unit tests, but any mock path must be explicitl
 ## 6. Required implementation sequence
 
 1. Finish/verify the existing Hearings PR #6 → #7 dependency chain; do not merge automatically.
-2. Resolve developer hardware target and runtime feature requirements.
+2. Use Linux as the reference implementation platform; keep platform-specific runtime/build concerns behind adapters and define an OS compatibility matrix. Resolve exact hardware and runtime feature requirements before selecting quantization.
 3. Pin exact upstream source and model artifact revisions; complete license/provenance and file inventory.
 4. Select one runtime based on demonstrated audio support and security review.
 5. Extend registry schema and safe-format policy with adversarial tests.
@@ -106,7 +106,7 @@ A mocked provider may be used in unit tests, but any mock path must be explicitl
 
 ## 7. Current blockers and explicit non-claims
 
-- Developer target hardware is not recorded in the inspected repository evidence; no configuration can responsibly be selected yet.
+- Platform target decision: Linux is the primary reference platform, while the adapter, runtime abstraction, packaging and acceptance interfaces must remain OS-agnostic. No specific Linux distribution, CPU/GPU, accelerator or memory configuration has been confirmed. Platform support must be recorded separately and only marked verified after platform-specific build and real-inference evidence.
 - No model artifact has been downloaded or hashed in this work order.
 - No immutable Hugging Face commit revision has been recorded.
 - No local inference engine has been built or installed.
@@ -116,7 +116,11 @@ A mocked provider may be used in unit tests, but any mock path must be explicitl
 - CPM-o Desktop's code-level audio pipeline, dependency licenses and GTCRN implementation still require static inspection at pinned commits.
 - Apple Cider availability has not been independently confirmed; no orchestration claim is made.
 
-## 8. Security and privacy invariants
+## 8. Platform strategy
+
+Linux is the reference development and acceptance platform. The implementation must avoid Linux-only assumptions in public adapter contracts, manifest schema, CLI semantics, model lifecycle, cancellation and result normalization. Keep OS-specific process isolation, network-denial, device discovery, filesystem permissions and packaging in platform modules. Use capability detection rather than OS-name checks wherever possible. Add platform-specific acceptance jobs only when suitable hardware and runners exist. macOS/Apple Silicon and Windows are compatibility targets, not supported claims until built and tested. Never infer cross-platform support from an upstream desktop application or model card.
+
+## 9. Security and privacy invariants
 
 - No remote model resolution, remote fallback, telemetry or audio upload.
 - Model and audio paths must be local, regular files within approved roots; reject symlinks and traversal.
@@ -128,12 +132,12 @@ A mocked provider may be used in unit tests, but any mock path must be explicitl
 - Denied operations must have no side effects.
 - A hash match is integrity evidence, not a trust judgment.
 
-## 9. Completion evidence
+## 10. Completion evidence
 
 This document and the companion Prompt-Playbook-Pro collection are documentation changes only. They are `WRITTEN — NOT COMPILED/RUN`. Real-model acceptance is `BLOCKED — EVIDENCE PROVIDED` until the listed hardware, immutable artifact, runtime, license and local inference prerequisites are supplied and verified.
 
 
-## 10. CPM-o Desktop architecture and privacy findings (static documentation review)
+## 11. CPM-o Desktop architecture and privacy findings (static documentation review)
 
 The upstream Desktop documentation describes a supervised local Node process with HTTP/WebSocket clients, a foreground interaction bridge that streams audio (and optional video), a separate transcription path, and a background task model coordinated through an asynchronous message bus. Its MiniCPM-o wire dialect is identified as `semantic-v5`. This is useful protocol/architecture reference material; it is not a reason to import the desktop app or its task/agent subsystems into Hearings.
 
