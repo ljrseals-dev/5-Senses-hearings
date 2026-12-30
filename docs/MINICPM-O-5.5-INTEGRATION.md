@@ -216,4 +216,4 @@ No GTCRN or other noise reduction is applied by this integration. Acoustic class
 - `scripts/run_minicpm_o_corpus.py` preserves raw acceptance outputs. WER/CER applies only to Faster-Whisper transcript outputs with a valid reference. MiniCPM-o descriptions are not transcripts and never receive WER/CER. Speaker DER is labeled approximate.
 - The current execution environment could not acquire the audio: DNS resolution for `huggingface.co` failed (`curl: (6) Could not resolve host: huggingface.co`). No audio SHA-256 acquisition records or real model inference are claimed.
 
-Corpus code status: `WRITTEN — NOT COMPILED/RUN` pending current PR #26 CI. Audio acquisition and real inference remain `BLOCKED` until a network-enabled host with suitable storage is available.
+Corpus metadata/downloader/runner code: `TESTED — WITH RECORDED RESULTS` in run `52703248231` (full Python 3.11/3.12 suites; 86 tests). The dependent Linux runtime build was still in progress at the latest check. Audio acquisition and real inference remain `BLOCKED` until a network-enabled host with suitable storage is available.
