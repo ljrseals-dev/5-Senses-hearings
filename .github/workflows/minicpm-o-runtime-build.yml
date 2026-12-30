@@ -14,6 +14,12 @@ on:
       - "senses_hearing/models/minicpm_o/**"
       - "senses_hearing/acceptance.py"
       - "tests/test_minicpm_o.py"
+      - "tests/test_minicpm_o_build_config.py"
+      - "tests/test_memory.py"
+      - "tests/test_local_app.py"
+      - "senses_hearing/memory.py"
+      - "senses_hearing/local_app.py"
+      - "senses_hearing/app.html"
       - ".github/workflows/minicpm-o-runtime-build.yml"
   workflow_dispatch:
 
@@ -65,7 +71,7 @@ jobs:
           PY
 
       - name: Run MiniCPM-o manifest and fail-closed tests
-        run: python3 -m unittest discover -s tests -p 'test_minicpm_o*.py' -v
+        run: python3 -m unittest discover -s tests -v
 
       - name: Upload runtime build evidence
         uses: actions/upload-artifact@v4

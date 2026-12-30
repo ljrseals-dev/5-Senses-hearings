@@ -79,3 +79,32 @@ artifacts and never downloads models. See docs/LOCAL_APP_AND_MODELS.md.
 ## Real model acceptance
 
 See [real model acceptance](docs/REAL_MODEL_ACCEPTANCE.md) for the offline inference command and report format. See [Prompt-Playbook-Pro integration](docs/PROMPT_PLAYBOOK_INTEGRATION.md) for the reusable engineering prompts. Model artifacts are not bundled; no capability is accepted without local model provenance, hashes and actual inference evidence.
+
+## Optional MiniCPM-o 5.5 backend
+
+MiniCPM-o 5.5 is an optional audio-understanding backend; it does not replace
+Faster-Whisper, anonymous speaker diarization or the independent acoustic
+classifier. The Linux reference build uses the pinned OpenBMB
+`llama.cpp-omni` source and a small C++ API wrapper. The build fetches runtime
+source only; it does not download model weights.
+
+    bash scripts/build_minicpm_o_runtime.sh
+
+The runtime build is recorded beside the binary with its source commit and
+binary SHA-256. One-shot audio understanding is implemented as the initial
+capability. Streaming/full-duplex is not exposed or claimed.
+
+    python -m senses_hearing.acceptance \
+      --model-type minicpm-o \
+      --model-name minicpm-o-5.5 \
+      --runtime "$HOME/.cache/senses-hearing/minicpm-o-5.5/build/bin/senses-hearing-omni-cli" \
+      --audio corpus/sample.wav \
+      --offline
+
+The initial adapter accepts uncompressed mono 16 kHz PCM16 WAV. Strict offline
+acceptance requires Linux `unshare -n` network isolation. All ten model
+artifacts must be present and hash-verified, and license review must be
+explicitly approved before model loading. The committed manifest currently
+remains `REVIEW_REQUIRED`; model weights are not bundled and real inference
+has not been accepted. See docs/MINICPM-O-5.5-INTEGRATION.md for the current
+execution evidence and blockers.
