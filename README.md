@@ -60,3 +60,11 @@ consented, user-labeled enrollment. Optional local Transformers audio classifica
 produces timestamped acoustic event labels separately from speech transcripts.
 See docs/SPEAKER_AND_ACOUSTIC.md. These adapters are model-dependent and have not
 yet been benchmarked against real-world speaker or acoustic datasets.
+
+## Installation and CLI
+
+The project now has Python package metadata and optional dependency extras for
+Whisper, ONNX speaker embeddings and acoustic classification. Install with
+python -m pip install . and use the senses-hearing, senses-hearing-bridge and
+senses-hearing-recognize entry points. See docs/INSTALLATION.md for offline
+wheelhouse instructions and platform verification boundaries.

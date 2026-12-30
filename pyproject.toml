@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "senses-hearing"
+version = "0.2.0"
+description = "Offline-first auditory memory and local speech recognition"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "5-Senses-hearings contributors" }]
+dependencies = [
+  "numpy>=1.26,<3",
+]
+
+[project.optional-dependencies]
+whisper = ["faster-whisper>=1.1,<2"]
+speaker = ["onnxruntime>=1.19,<2"]
+acoustic = ["torch>=2.2,<3", "transformers>=4.44,<6", "safetensors>=0.4,<1"]
+audio = ["scipy>=1.11,<2"]
+all = [
+  "faster-whisper>=1.1,<2",
+  "onnxruntime>=1.19,<2",
+  "torch>=2.2,<3",
+  "transformers>=4.44,<6",
+  "safetensors>=0.4,<1",
+  "scipy>=1.11,<2",
+]
+
+[project.scripts]
+senses-hearing = "senses_hearing:main"
+senses-hearing-bridge = "senses_hearing.bridge:main"
+senses-hearing-recognize = "senses_hearing.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["senses_hearing*"]
+
+[tool.setuptools.package-data]
+senses_hearing = ["page.html", "_vendor/LICENSE"]
