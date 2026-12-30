@@ -217,3 +217,16 @@ No GTCRN or other noise reduction is applied by this integration. Acoustic class
 - The current execution environment could not acquire the audio: DNS resolution for `huggingface.co` failed (`curl: (6) Could not resolve host: huggingface.co`). No audio SHA-256 acquisition records or real model inference are claimed.
 
 Corpus metadata/downloader/runner code: `TESTED — WITH RECORDED RESULTS` in run `52703248231` (full Python 3.11/3.12 suites; 86 tests). The dependent Linux runtime build was still in progress at the latest check. Audio acquisition and real inference remain `BLOCKED` until a network-enabled host with suitable storage is available.
+
+
+## Strict offline execution and security falsification
+
+The earlier offline preflight only proved that a child `unshare -n` namespace could be created; it did not prove that the inference process itself ran inside that namespace. PR #27 corrects this: `_verify_network_isolation()` inspects the current process, requires loopback-only interfaces, rejects default IPv4/IPv6 routes, and requires external TCP and DNS probes to fail. `scripts/run_network_denied.sh` launches the entire acceptance or local-app process inside the network namespace and fails closed if `unshare` is unavailable or namespace creation is denied.
+
+- `acceptance.py --offline` now returns `BLOCKED` for Whisper/speaker/acoustic if the current process is not isolated; MiniCPM-o performs the same check before runtime launch.
+- The corpus runner uses the network-denial wrapper for each acceptance process.
+- The local application serializes MiniCPM-o inference to one active request; a second concurrent request receives HTTP 429 before model inference or memory writes.
+- Additional falsification tests verify namespace-state decisions, concurrent request rejection, database-corruption fail-closed behavior, and transactional rollback when session deletion fails.
+- Existing tests continue to cover manifest hash corruption, malformed GGUF, missing artifacts, path traversal, symlink escape, unsafe pickle rejection, resource preflight, runtime failure, cancellation, consent withdrawal, enrollment authorization and inferred-output provenance.
+
+These are code and test changes, not proof that real model inference succeeds. The current container has `/usr/bin/unshare`, but `unshare --net --fork -- true` failed with `unshare failed: Operation not permitted`; the wrapper therefore cannot establish network denial here. OS-level network-denial evidence during real inference and full adversarial model-loaded testing remain `BLOCKED` until a Linux host permits network namespaces and model artifacts are available.

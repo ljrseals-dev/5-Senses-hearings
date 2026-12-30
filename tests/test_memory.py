@@ -236,6 +236,32 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(memory.recording_references("mini-session"), [])
         self.assertEqual(memory.recall("door"), [])
         memory.close()
+
+    def test_failed_cascade_deletion_rolls_back_all_provenance(self):
+        memory = HearingMemory()
+        self._add_minicpm_record(memory)
+        memory.db.execute("""
+            CREATE TRIGGER abort_model_run_delete
+            BEFORE DELETE ON hearing_model_runs
+            BEGIN
+                SELECT RAISE(ABORT, 'forced deletion failure');
+            END
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            memory.delete_session("mini-session")
+        self.assertEqual(len(memory.model_runs("mini-session")), 1)
+        self.assertEqual(memory.recall("door")[0]["transcript_kind"], "inferred")
+        self.assertEqual(len(memory.recording_references("mini-session")), 1)
+        memory.db.execute("DROP TRIGGER abort_model_run_delete")
+        memory.close()
+
+    def test_corrupted_database_fails_closed_instead_of_reinitializing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "corrupt.db"
+            path.write_bytes(b"not a sqlite database")
+            with self.assertRaises(sqlite3.DatabaseError):
+                HearingMemory(path)
+
     def test_rejects_invalid_transcript_kind_and_nonfinite_confidence(self):
         memory = HearingMemory()
         with self.assertRaisesRegex(ValueError, "transcript_kind"):

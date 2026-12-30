@@ -1,7 +1,10 @@
+import io
 import os
 import sys
+import wave
 import tempfile
 import threading
+import time
 import types
 import urllib.error
 import urllib.request
@@ -118,6 +121,55 @@ class LocalAppTests(unittest.TestCase):
                 memory.close()
             finally:
                 local_app.ACTIVE_REQUESTS.pop(request_id, None)
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+                local_app.ROOT = previous_root
+
+
+    def test_concurrent_minicpm_request_is_rejected_without_side_effects(self):
+        with tempfile.TemporaryDirectory() as folder:
+            previous_root = local_app.ROOT
+            local_app.ROOT = Path(folder)
+            local_app.ACTIVE_REQUESTS.clear()
+            audio_buffer = io.BytesIO()
+            with wave.open(audio_buffer, "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 1600)
+            payload = audio_buffer.getvalue()
+            server = ThreadingHTTPServer(("127.0.0.1", 0), local_app.Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+            acquired = local_app.MINICPM_INFERENCE_LOCK.acquire(blocking=False)
+            self.assertTrue(acquired)
+            try:
+                request = urllib.request.Request(
+                    base + "/api/recognize?backend=minicpm-o",
+                    data=payload,
+                    headers={
+                        "Content-Type": "audio/wav",
+                        "X-Recording-Consent": "granted",
+                        "X-Request-ID": "a" * 32,
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as busy:
+                    urllib.request.urlopen(request)
+                self.assertEqual(busy.exception.code, 429)
+                deadline = time.monotonic() + 2.0
+                while time.monotonic() < deadline:
+                    with local_app.ACTIVE_LOCK:
+                        if "a" * 32 not in local_app.ACTIVE_REQUESTS:
+                            break
+                    time.sleep(0.01)
+                with local_app.ACTIVE_LOCK:
+                    self.assertNotIn("a" * 32, local_app.ACTIVE_REQUESTS)
+                self.assertFalse((Path(folder) / "memory.db").exists())
+            finally:
+                local_app.MINICPM_INFERENCE_LOCK.release()
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=2)

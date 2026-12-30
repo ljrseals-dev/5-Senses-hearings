@@ -43,3 +43,16 @@ Natural environmental/music/noise samples from MUSAN (CC-BY-4.0) are listed as a
 ## Evidence limits
 
 No corpus audio was downloaded in the current execution environment: DNS resolution for `huggingface.co` failed (`curl: (6) Could not resolve host: huggingface.co`). The pinned metadata and downloader are written; actual audio acquisition, SHA-256 capture and model inference remain `NOT RUN`. This is not a passing real-model acceptance report.
+
+
+## Strict offline process isolation
+
+The corpus runner launches each acceptance process through `scripts/run_network_denied.sh`. On Linux this uses `unshare --net` (or an unprivileged user/network namespace) and fails closed if namespace creation is unavailable. The acceptance process verifies its *own current namespace* has only loopback, no default IPv4/IPv6 route, and failed external TCP/DNS probes. Setting Hugging Face offline environment variables alone is not treated as network denial.
+
+To run the local application with MiniCPM-o enabled, launch the whole application inside the same wrapper:
+
+```bash
+scripts/run_network_denied.sh -- python -m senses_hearing.local_app
+```
+
+Running the app outside the isolated namespace leaves Whisper available, but MiniCPM-o reports `BLOCKED` and does not infer. Linux is the reference proof provider; other operating systems remain unsupported for strict network-denial acceptance until a platform-specific provider is implemented and tested.
