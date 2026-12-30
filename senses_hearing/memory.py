@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -76,6 +77,27 @@ class HearingMemory:
                 provenance_json TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS hearing_model_runs (
+                id INTEGER PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES hearing_sessions(session_id)
+                    ON DELETE CASCADE,
+                model_name TEXT NOT NULL,
+                model_revision TEXT NOT NULL,
+                runtime_revision TEXT NOT NULL,
+                artifact_hashes_json TEXT NOT NULL,
+                source_audio_sha256 TEXT NOT NULL,
+                audio_duration_seconds REAL NOT NULL,
+                inference_duration_seconds REAL NOT NULL,
+                real_time_factor REAL,
+                peak_rss_bytes INTEGER,
+                inference_settings_json TEXT NOT NULL,
+                speaker_uncertainty_json TEXT NOT NULL,
+                acceptance_record_json TEXT NOT NULL,
+                run_key TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS hearing_model_runs_session
+                ON hearing_model_runs(session_id, created_at);
             CREATE TABLE IF NOT EXISTS hearing_schema_meta (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -282,6 +304,162 @@ class HearingMemory:
             "created_at": r["created_at"],
         } for r in rows]
 
+
+    def add_model_run(
+        self,
+        session: str,
+        *,
+        model_name: str,
+        model_revision: str,
+        runtime_revision: str,
+        artifact_hashes: dict,
+        source_audio_sha256: str,
+        audio_duration_seconds: float,
+        inference_duration_seconds: float,
+        real_time_factor: float | None,
+        peak_rss_bytes: int | None,
+        inference_settings: dict,
+        speaker_uncertainty: dict,
+        acceptance_record: dict,
+    ) -> int:
+        """Persist provenance for a real, successful local model inference.
+
+        Failed, blocked, cancelled or mocked acceptance records are rejected.
+        The row is linked to its session and is deleted by delete_session().
+        """
+        if not isinstance(model_name, str) or not model_name.strip():
+            raise ValueError("model_name must be non-empty")
+        for label, revision in (("model_revision", model_revision),
+                                ("runtime_revision", runtime_revision)):
+            if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+                raise ValueError(f"{label} must be a full immutable commit")
+        if not isinstance(artifact_hashes, dict) or not artifact_hashes:
+            raise ValueError("artifact_hashes must be a non-empty mapping")
+        for name, digest in artifact_hashes.items():
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("artifact hash names must be non-empty")
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError(f"invalid SHA-256 for artifact {name}")
+        if not isinstance(source_audio_sha256, str) or not re.fullmatch(
+            r"[0-9a-f]{64}", source_audio_sha256
+        ):
+            raise ValueError("source_audio_sha256 must be a full SHA-256")
+        audio_duration_seconds = float(audio_duration_seconds)
+        inference_duration_seconds = float(inference_duration_seconds)
+        if not math.isfinite(audio_duration_seconds) or audio_duration_seconds <= 0:
+            raise ValueError("audio duration must be finite and positive")
+        if not math.isfinite(inference_duration_seconds) or inference_duration_seconds < 0:
+            raise ValueError("inference duration must be finite and non-negative")
+        if real_time_factor is not None:
+            real_time_factor = float(real_time_factor)
+            if not math.isfinite(real_time_factor) or real_time_factor < 0:
+                raise ValueError("real_time_factor must be finite and non-negative")
+        if peak_rss_bytes is not None and (
+            not isinstance(peak_rss_bytes, int) or peak_rss_bytes < 0
+        ):
+            raise ValueError("peak_rss_bytes must be a non-negative integer or None")
+        for label, value in (
+            ("inference_settings", inference_settings),
+            ("speaker_uncertainty", speaker_uncertainty),
+            ("acceptance_record", acceptance_record),
+        ):
+            if not isinstance(value, dict):
+                raise ValueError(f"{label} must be a dictionary")
+        if acceptance_record.get("status") not in ("PASSED", "PASSED_WITH_LIMITATIONS"):
+            raise ValueError("only a real successful acceptance record may be stored")
+
+        material = _json([
+            session, model_name, model_revision, runtime_revision, artifact_hashes,
+            source_audio_sha256, audio_duration_seconds, inference_settings,
+            speaker_uncertainty, acceptance_record,
+        ])
+        run_key = hashlib.sha256(material.encode("utf-8")).hexdigest()
+        with self.db:
+            self._ensure_session(session, source="minicpm-o", metadata={"model_name": model_name})
+            existing = self.db.execute(
+                "SELECT id FROM hearing_model_runs WHERE run_key=?", (run_key,)
+            ).fetchone()
+            if existing:
+                return int(existing["id"])
+            cursor = self.db.execute(
+                """INSERT INTO hearing_model_runs
+                (session_id,model_name,model_revision,runtime_revision,
+                 artifact_hashes_json,source_audio_sha256,audio_duration_seconds,
+                 inference_duration_seconds,real_time_factor,peak_rss_bytes,
+                 inference_settings_json,speaker_uncertainty_json,
+                 acceptance_record_json,run_key,created_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    session, model_name, model_revision, runtime_revision,
+                    _json(artifact_hashes), source_audio_sha256, audio_duration_seconds,
+                    inference_duration_seconds, real_time_factor, peak_rss_bytes,
+                    _json(inference_settings), _json(speaker_uncertainty),
+                    _json(acceptance_record), run_key, _now(),
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def add_model_output(
+        self,
+        session: str,
+        text: str,
+        *,
+        audio_duration_seconds: float,
+        source_audio_sha256: str,
+        model_run_id: int,
+        provenance: dict,
+    ) -> bool:
+        """Store generated audio descriptions as inferred, never verified transcripts."""
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("model output text must be non-empty")
+        if not isinstance(provenance, dict):
+            raise ValueError("model output provenance must be a dictionary")
+        if not isinstance(model_run_id, int) or model_run_id <= 0:
+            raise ValueError("model_run_id must be a positive integer")
+        return self.add({
+            "start": 0.0,
+            "end": float(audio_duration_seconds),
+            "text": text.strip(),
+            "transcript_kind": "inferred",
+            "speaker": None,
+            "language": None,
+            "source": "minicpm-o",
+            "provenance": {
+                **provenance,
+                "model_run_id": model_run_id,
+                "source_audio_sha256": source_audio_sha256,
+                "verified_transcript": False,
+            },
+        }, session)
+
+    def model_runs(self, session: str | None = None) -> list[dict]:
+        if session is None:
+            rows = self.db.execute(
+                "SELECT * FROM hearing_model_runs ORDER BY id"
+            ).fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT * FROM hearing_model_runs WHERE session_id=? ORDER BY id",
+                (session,),
+            ).fetchall()
+        return [{
+            "id": r["id"],
+            "session": r["session_id"],
+            "model_name": r["model_name"],
+            "model_revision": r["model_revision"],
+            "runtime_revision": r["runtime_revision"],
+            "artifact_hashes": json.loads(r["artifact_hashes_json"]),
+            "source_audio_sha256": r["source_audio_sha256"],
+            "audio_duration_seconds": r["audio_duration_seconds"],
+            "inference_duration_seconds": r["inference_duration_seconds"],
+            "real_time_factor": r["real_time_factor"],
+            "peak_rss_bytes": r["peak_rss_bytes"],
+            "inference_settings": json.loads(r["inference_settings_json"]),
+            "speaker_uncertainty": json.loads(r["speaker_uncertainty_json"]),
+            "acceptance_record": json.loads(r["acceptance_record_json"]),
+            "created_at": r["created_at"],
+        } for r in rows]
+
     def delete_session(self, session: str) -> int:
         with self.db:
             ids = [r[0] for r in self.db.execute(
@@ -334,6 +512,9 @@ class HearingMemory:
             for ref in refs:
                 output.write(_json({"record_type": "recording", **ref}) + "\n")
                 count += 1
+            for run in self.model_runs(session):
+                output.write(_json({"record_type": "model_run", **run}) + "\n")
+                count += 1
         return count
 
     def import_jsonl(self, path: str | Path) -> dict:
@@ -359,6 +540,23 @@ class HearingMemory:
                             item["session"], item["path"], sha256=item.get("sha256"),
                             retained=item.get("retained", True),
                             provenance=item.get("provenance", {}),
+                        )
+                        added += 1
+                    elif kind == "model_run":
+                        self.add_model_run(
+                            item["session"],
+                            model_name=item["model_name"],
+                            model_revision=item["model_revision"],
+                            runtime_revision=item["runtime_revision"],
+                            artifact_hashes=item["artifact_hashes"],
+                            source_audio_sha256=item["source_audio_sha256"],
+                            audio_duration_seconds=item["audio_duration_seconds"],
+                            inference_duration_seconds=item["inference_duration_seconds"],
+                            real_time_factor=item.get("real_time_factor"),
+                            peak_rss_bytes=item.get("peak_rss_bytes"),
+                            inference_settings=item["inference_settings"],
+                            speaker_uncertainty=item["speaker_uncertainty"],
+                            acceptance_record=item["acceptance_record"],
                         )
                         added += 1
                     else:
