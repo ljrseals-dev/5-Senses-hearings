@@ -1,4 +1,4 @@
-import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,6 +32,24 @@ class ModelRegistryTests(unittest.TestCase):
             self.assertEqual(registry.list_models()[0]["name"], "speaker-fixture")
             self.assertTrue(registry.remove("speaker-fixture"))
             self.assertFalse(registry.list_models())
+
+    def test_tampered_manifest_path_traversal_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source"
+            source.mkdir()
+            model = source / "model.onnx"
+            model.write_bytes(b"model")
+            registry = ModelRegistry(Path(folder) / "registry")
+            registry.register_local(
+                "manifest-test", source, revision="rev", license_id="MIT",
+                provenance="fixture", expected_hashes={"model.onnx": sha256_file(model)},
+            )
+            manifest_path = registry.root / "manifest-test" / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["files"] = {"../outside": {"sha256": "0" * 64, "size": 1}}
+            manifest_path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ModelRegistryError, "unsafe manifest path"):
+                registry.verify("manifest-test")
 
     def test_hash_mismatch_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
