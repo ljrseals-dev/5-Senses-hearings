@@ -207,6 +207,7 @@ The full Python 3.11/3.12 suites in runs 52699148816 and 52699354948 failed only
 
 - Runtime/adapter: PR #23 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/23
 - SQLite/privacy/application: PR #24 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/24
+- Speaker/acoustic integration: PR #25 — https://github.com/ljrseals-dev/5-Senses-hearings/pull/25
 - PR #23 full Python 3.11/3.12 suites and Linux runtime build passed in run `52700543439`; artifact ID `18220675766`, SHA-256 `e0a0d7e0189fed621ae27073443177d05b6e9933b9de6dff24ee12b969ce1b52`.
 - PR #24 full Python 3.11/3.12 suites and dependent runtime build passed in run `52700298175`.
 - PR #25 full Python 3.11/3.12 suites passed in run `52700981117`; its dependent runtime build was still in progress at last check.
