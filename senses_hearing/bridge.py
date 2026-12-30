@@ -35,7 +35,7 @@ def hear(wav_path, save):
     memory.db.close()
     saved = None
     if save:
-        import perception_codec_5_6 as codec  # needs scipy
+        from ._vendor import perception_codec_5_6 as codec  # optional; requires scipy
         (ROOT / "audio").mkdir(exist_ok=True)
         saved = f"audio/{session}.pcd6"
         with contextlib.redirect_stdout(io.StringIO()):
