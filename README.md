@@ -44,3 +44,11 @@ continuous streaming. The database is not encrypted.
 
 Whisper adapter unit tests use a mocked runtime and do not establish model accuracy.
 Real-speech benchmark measurements have not yet been collected.
+
+## Auditory memory
+
+The SQLite/FTS5 memory now stores timestamped transcript segments, session and
+speaker metadata, language, source provenance, transcript kind and optional raw
+recognizer diagnostics. Recognized, corrected, inferred and user-confirmed text
+remain distinct. See docs/AUDITORY_MEMORY.md for search filters, JSONL import/export,
+recording references, database backup/recovery, retention and deletion behavior.
