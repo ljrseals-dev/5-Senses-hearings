@@ -30,9 +30,6 @@ jobs:
   linux-cpu-runtime:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      SENSES_HEARING_MINICPM_O_BUILD_ROOT: ${{ runner.temp }}/minicpm-o-runtime
-      SENSES_HEARING_BUILD_JOBS: "2"
     steps:
       - name: Checkout Hearings
         uses: actions/checkout@v4
@@ -50,16 +47,16 @@ jobs:
           git --version
 
       - name: Build pinned llama.cpp-omni O5 wrapper
-        run: bash scripts/build_minicpm_o_runtime.sh
+        run: SENSES_HEARING_MINICPM_O_BUILD_ROOT="$RUNNER_TEMP/minicpm-o-runtime" SENSES_HEARING_BUILD_JOBS=2 bash scripts/build_minicpm_o_runtime.sh
 
       - name: Verify wrapper CLI without model weights
         run: |
-          "${{ runner.temp }}/minicpm-o-runtime/build/bin/llama-omni-cli" --help
-          "${{ runner.temp }}/minicpm-o-runtime/build/bin/senses-hearing-omni-cli" --help
+          "$RUNNER_TEMP/minicpm-o-runtime/build/bin/llama-omni-cli" --help
+          "$RUNNER_TEMP/minicpm-o-runtime/build/bin/senses-hearing-omni-cli" --help
           python3 - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
-          root = Path("${{ runner.temp }}/minicpm-o-runtime/build/bin")
+          root = Path(os.environ["RUNNER_TEMP"]) / "minicpm-o-runtime/build/bin"
           binary = root / "senses-hearing-omni-cli"
           upstream_cli = root / "llama-omni-cli"
           sidecar = root / "senses-hearing-omni-cli.build.json"
