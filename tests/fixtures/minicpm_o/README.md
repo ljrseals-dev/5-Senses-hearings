@@ -23,16 +23,16 @@ The downloader contacts only the pinned Hugging Face dataset revision. It does n
 Whisper transcript comparison (WER/CER are applicable here):
 
 ```bash
-python scripts/run_minicpm_o_corpus.py --model-type whisper --model-name faster-whisper-small --corpus-dir data/minicpm-o-corpus --output-dir acceptance-reports/corpus-whisper --registry models
+python scripts/run_minicpm_o_corpus.py --model-type whisper --model-name <registered-whisper-model> --corpus-dir data/minicpm-o-corpus --output-dir acceptance-reports/corpus-whisper --registry models
 ```
 
 MiniCPM-o audio understanding:
 
 ```bash
-python scripts/run_minicpm_o_corpus.py --model-type minicpm-o --model-name minicpm-o-5.5 --corpus-dir data/minicpm-o-corpus --output-dir acceptance-reports/corpus-minicpm --registry models --manifest models/minicpm-o-5.5/manifest.json --runtime build/senses-hearing-omni-cli --runtime-build-manifest build/runtime-build.json
+python scripts/run_minicpm_o_corpus.py --model-type minicpm-o --model-name minicpm-o-5.5 --corpus-dir data/minicpm-o-corpus --output-dir acceptance-reports/corpus-minicpm --registry models --manifest models/minicpm-o-5.5/upstream-manifest.json --runtime /path/to/senses-hearing-omni-cli --runtime-build-manifest /path/to/runtime-build.json
 ```
 
-The runner records each raw acceptance report and output. MiniCPM-o descriptions are labeled `audio_understanding_description`; they are not transcripts and WER/CER is never computed for them. Whisper outputs are labeled `transcript` and compared only against the verbatim reference text. Speaker DER is reported as an explicitly approximate interval metric, not a production diarization score.
+The Whisper model name must already exist in the local model registry; do not use an unregistered display name. The MiniCPM-o command requires the compiled wrapper and build sidecar extracted from the pinned runtime CI artifact. The runner records each raw acceptance report and output. MiniCPM-o descriptions are labeled `audio_understanding_description`; they are not transcripts and WER/CER is never computed for them. Whisper outputs are labeled `transcript` and compared only against the verbatim reference text. Speaker DER is reported as an explicitly approximate interval metric, not a production diarization score.
 
 ## Synthetic stress fixtures
 
