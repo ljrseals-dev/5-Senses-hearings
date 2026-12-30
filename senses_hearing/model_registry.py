@@ -14,6 +14,7 @@ from pathlib import Path
 SAFE_SUFFIXES = {
     ".bin", ".onnx", ".safetensors", ".json", ".txt", ".yaml", ".yml",
     ".vocab", ".model", ".tiktoken", ".merges", ".spm", ".ini", ".csv",
+    ".gguf",
 }
 FORBIDDEN_SUFFIXES = {".pkl", ".pickle", ".pt", ".pth", ".joblib", ".pyc"}
 
@@ -98,6 +99,13 @@ class ModelRegistry:
             suffix = path.suffix.lower()
             if suffix in FORBIDDEN_SUFFIXES or suffix not in SAFE_SUFFIXES:
                 raise ModelRegistryError(f"unsupported or unsafe model artifact: {relative}")
+            if suffix == ".gguf":
+                # GGUF is a data container, not proof of trust. Check only its
+                # format signature here; hashes, provenance and runtime review
+                # remain independent mandatory gates.
+                with path.open("rb") as stream:
+                    if stream.read(4) != b"GGUF":
+                        raise ModelRegistryError(f"invalid GGUF header: {relative}")
             files[relative] = {"sha256": sha256_file(path), "size": path.stat().st_size}
         if not files:
             raise ModelRegistryError("model directory contains no supported files")
