@@ -134,14 +134,22 @@ class MiniCPMORuntimeTests(unittest.TestCase):
             binary.chmod(0o755)
             source = root / "src"
             source.mkdir()
+            upstream_cli = root / "llama-omni-cli"
+            upstream_cli.write_text("mock upstream CLI", encoding="utf-8")
+            upstream_cli.chmod(0o755)
             digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+            upstream_digest = hashlib.sha256(upstream_cli.read_bytes()).hexdigest()
             sidecar = {
                 "runtime_repository": "OpenBMB/llama.cpp-omni",
                 "runtime_revision": RUNTIME_REVISION,
                 "runtime_pipeline": "MiniCPM-o-5_5",
                 "binary_name": binary.name,
                 "binary_sha256": digest,
+                "upstream_cli_name": upstream_cli.name,
+                "upstream_cli_sha256": upstream_digest,
                 "source_root_relative": "src",
+                "attestation_level": "LOCAL_UNSIGNED_BUILD_RECORD",
+                "model_weights_downloaded": False,
             }
             sidecar_path = binary.with_name(binary.name + ".build.json")
             sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
