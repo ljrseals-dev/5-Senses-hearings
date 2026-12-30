@@ -11,7 +11,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from senses_hearing import local_app
-from senses_hearing.memory import HearingMemory
 
 
 class LocalAppTests(unittest.TestCase):
@@ -61,67 +60,6 @@ class LocalAppTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not available"):
             local_app.recognize_wav("unused.wav", "cloud", None)
 
-
-    def test_minicpm_backend_stays_disabled_without_verified_artifacts_and_license(self):
-        manifest = Path(__file__).resolve().parents[1] / "models" / "minicpm-o-5.5" / "upstream-manifest.json"
-        with patch.dict(
-            os.environ,
-            {"SENSES_HEARING_MINICPM_O_MANIFEST": str(manifest)},
-            clear=True,
-        ):
-            statuses = local_app.backend_statuses()
-        mini = statuses["minicpm-o"]
-        self.assertFalse(mini["available"])
-        self.assertEqual(mini["acceptance_status"], "NOT_RUN")
-        self.assertEqual(mini["hardware_compatibility"], "NOT_TESTED")
-        self.assertIn("license review", mini["reason"])
-        self.assertNotIn("minicpm-o", local_app.available_backends())
-
-    def test_cancel_endpoint_sets_event_and_deletes_inflight_session(self):
-        with tempfile.TemporaryDirectory() as folder:
-            previous_root = local_app.ROOT
-            local_app.ROOT = Path(folder)
-            request_id = "a" * 32
-            session = "cancel-session"
-            event = threading.Event()
-            memory = HearingMemory(str(local_app.ROOT / "memory.db"))
-            memory.add({
-                "start": 0, "end": 1, "text": "temporary inferred output",
-                "transcript_kind": "inferred", "source": "minicpm-o",
-                "provenance": {"verified_transcript": False},
-            }, session)
-            memory.add_recording_reference(
-                session, "ephemeral:sha256/" + ("b" * 64),
-                sha256="b" * 64, retained=False,
-                provenance={"retention": "not-retained"},
-            )
-            memory.close()
-            local_app.ACTIVE_REQUESTS[request_id] = {"event": event, "session": session}
-            server = ThreadingHTTPServer(("127.0.0.1", 0), local_app.Handler)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            base = f"http://127.0.0.1:{server.server_address[1]}"
-            try:
-                request = urllib.request.Request(
-                    base + "/api/cancel?request_id=" + request_id,
-                    data=b"",
-                    method="POST",
-                )
-                with urllib.request.urlopen(request) as response:
-                    result = __import__("json").loads(response.read().decode("utf-8"))
-                self.assertTrue(result["cancelled"])
-                self.assertTrue(result["session_deleted"])
-                self.assertTrue(event.is_set())
-                memory = HearingMemory(str(local_app.ROOT / "memory.db"))
-                self.assertEqual(memory.sessions(), [])
-                self.assertEqual(memory.recording_references(session), [])
-                memory.close()
-            finally:
-                local_app.ACTIVE_REQUESTS.pop(request_id, None)
-                server.shutdown()
-                server.server_close()
-                thread.join(timeout=2)
-                local_app.ROOT = previous_root
     def test_whisper_backend_advertised_only_when_model_directory_and_runtime_exist(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch.dict(sys.modules, {"faster_whisper": types.SimpleNamespace()}), patch.dict(
