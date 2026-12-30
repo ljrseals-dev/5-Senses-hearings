@@ -1,26 +1,46 @@
-# senses_hearing (add-on for 5-Senses)
+# senses_hearing (independent auditory subsystem)
 
-Stores transcripts locally and recalls them by keyword. Adds files only.
+Stores transcripts locally and recalls them by keyword. The repository is
+independent of the related 5-Senses, 5-Senses-Training and OCR projects.
 
     python -m senses_hearing memory.db listen < segments.jsonl
     python -m senses_hearing memory.db recall north gate
     python -m senses_hearing memory.db forget SESSION
 
-## Own recognizer (needs numpy)
+## Lightweight trained-vocabulary recognition
+
+The existing MFCC/DTW recognizer requires NumPy and is limited to words explicitly
+taught from WAV samples. It is not general-purpose speech-to-text.
 
     python -m senses_hearing.asr train words.json gate gate1.wav gate2.wav gate3.wav
     python -m senses_hearing.asr hear words.json memory.db recording.wav
 
-Trained words only, your voice, short pauses between words. 
-Tested on synthetic tones, not real speech. The 6.0 rejection limit is an untuned guess.
+## General-purpose offline recognition
 
-## Consent
-Tell people before recording them. The database is not encrypted.
+An optional faster-whisper backend is available. It requires an explicitly installed
+local CTranslate2 model directory; it does not download models or call cloud APIs.
+See docs/OFFLINE_RECOGNITION.md for installation, local model requirements,
+language identification and the Python API.
 
-## Live microphone (needs numpy; keeping audio also needs scipy)
+The core MFCC/DTW functionality does not require faster-whisper or large model
+weights. WAV input to the new backend is mono 16 kHz PCM16.
+
+## Consent and local microphone bridge
+
+Tell people before recording them and obtain each participant's consent. A browser
+checkbox is an acknowledgement, not proof of participant consent. The bridge binds
+to 127.0.0.1. Server-side consent enforcement and cancellation on consent withdrawal
+are implemented in PR #1 and are not yet present on main until that PR is merged.
 
     python -m senses_hearing.bridge
 
-Open http://127.0.0.1:8080. Words, memory and audio are saved in the folder you run it from.
-It records up to 29 seconds, then recognizes. It is not continuous streaming.
-The codec in vendor/ is MIT licensed, copyright Lewis James Seals Jr.
+Open http://127.0.0.1:8080. Words, memory and optional audio are saved in the
+working directory. The bridge records up to 29 seconds per capture; it is not
+continuous streaming. The database is not encrypted.
+
+## Verification
+
+    python -m unittest discover -s tests -v
+
+Whisper adapter unit tests use a mocked runtime and do not establish model accuracy.
+Real-speech benchmark measurements have not yet been collected.
