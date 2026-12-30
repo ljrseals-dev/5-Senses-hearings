@@ -52,7 +52,6 @@ class SpeakerTests(unittest.TestCase):
         registry = SpeakerRegistry(sqlite3.connect(":memory:"))
         with self.assertRaises(PermissionError):
             registry.enroll("speaker-a", [1, 0], explicit_consent=False)
-        registry.close = None
         registry.db.close()
 
     def test_enrolled_labels_are_user_chosen_and_unknown_is_rejected(self):
