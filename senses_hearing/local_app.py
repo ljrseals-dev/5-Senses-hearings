@@ -22,8 +22,9 @@ def available_backends() -> list[str]:
     words = pathlib.Path(os.environ.get("SENSES_HEARING_WORDS_MODEL", ROOT / "words.json"))
     if words.is_file():
         options.append("mfcc-dtw")
-    whisper = pathlib.Path(os.environ.get("SENSES_HEARING_WHISPER_MODEL", ""))
-    if whisper.is_dir():
+    whisper_value = os.environ.get("SENSES_HEARING_WHISPER_MODEL")
+    whisper = pathlib.Path(whisper_value).expanduser() if whisper_value else None
+    if whisper is not None and whisper.is_dir():
         try:
             import faster_whisper  # noqa: F401
             options.append("faster-whisper")
@@ -103,9 +104,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, hits)
             if url.path == "/api/export":
                 session = parse_qs(url.query).get("session", [None])[0]
-                with tempfile.NamedTemporaryFile(suffix=".jsonl") as output:
-                    memory.export_jsonl(output.name, session=session)
-                    data = pathlib.Path(output.name).read_bytes()
+                with tempfile.TemporaryDirectory() as folder:
+                    output = pathlib.Path(folder) / "export.jsonl"
+                    memory.export_jsonl(output, session=session)
+                    data = output.read_bytes()
                 return self.reply(200, data, "application/x-ndjson")
             return self.reply(404, {"error": "not found"})
         finally:
