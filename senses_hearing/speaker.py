@@ -72,6 +72,7 @@ class SpeakerRegistry:
 
     def __init__(self, database: sqlite3.Connection):
         self.db = database
+        self.db.row_factory = sqlite3.Row
         self.db.execute("""
             CREATE TABLE IF NOT EXISTS speaker_enrollments (
                 label TEXT PRIMARY KEY,
