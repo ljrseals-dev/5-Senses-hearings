@@ -122,6 +122,46 @@ class LocalAppTests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=2)
                 local_app.ROOT = previous_root
+
+    def test_optional_speaker_and_acoustic_models_are_disabled_by_default(self):
+        with patch.dict(os.environ, {}, clear=True):
+            capabilities = local_app.capability_statuses()
+        self.assertFalse(capabilities["anonymous_speaker_diarization"]["available"])
+        self.assertFalse(capabilities["acoustic_event_classification"]["available"])
+        self.assertFalse(capabilities["anonymous_speaker_diarization"]["identity_claims"])
+
+    def test_speaker_alignment_uses_overlap_and_preserves_unknown(self):
+        segments = [
+            {"start": 0.0, "end": 1.0, "text": "hello"},
+            {"start": 2.0, "end": 3.0, "text": "unknown"},
+        ]
+        clusters = [
+            {"start": 0.0, "end": 0.8, "speaker": "speaker_1", "raw_similarity": 0.91}
+        ]
+        aligned = local_app.attach_speaker_labels(segments, clusters)
+        self.assertEqual(aligned[0]["speaker"], "speaker_1")
+        self.assertEqual(aligned[1]["speaker"], "unknown")
+        self.assertFalse(any(item.get("identity") for item in aligned))
+
+    def test_acoustic_events_are_saved_as_inferred_not_transcripts(self):
+        memory = HearingMemory()
+        session = "acoustic-session"
+        analysis = {
+            "acoustic_events": [{
+                "start": 0.0, "end": 1.5, "label": "Siren",
+                "category": "alarms", "score": 0.88,
+            }],
+            "acoustic_model_hashes": {"model.safetensors": "a" * 64},
+        }
+        count = local_app.store_acoustic_events(memory, session, analysis)
+        hits = memory.recall("Siren", session=session)
+        self.assertEqual(count, 1)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["transcript_kind"], "inferred")
+        self.assertEqual(hits[0]["source"], "acoustic-classifier")
+        self.assertIsNone(hits[0]["speaker"])
+        self.assertIn("GTCRN/noise reduction not applied", hits[0]["provenance"]["preprocessing"])
+        memory.close()
     def test_whisper_backend_advertised_only_when_model_directory_and_runtime_exist(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch.dict(sys.modules, {"faster_whisper": types.SimpleNamespace()}), patch.dict(
