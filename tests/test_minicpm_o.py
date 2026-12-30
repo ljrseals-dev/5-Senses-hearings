@@ -42,6 +42,7 @@ def make_manifest(root, *, license_status="REVIEW_REQUIRED", missing=False):
         "schema_version": 1,
         "model": {
             "name": "MiniCPM-o 5.5",
+            "repository": "https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf",
             "immutable_revision": MODEL_REVISION,
             "license": "Apache-2.0",
             "license_review_status": license_status,
@@ -49,6 +50,7 @@ def make_manifest(root, *, license_status="REVIEW_REQUIRED", missing=False):
         },
         "runtime": {
             "name": "llama.cpp-omni",
+            "repository": "https://github.com/OpenBMB/llama.cpp-omni",
             "immutable_revision": RUNTIME_REVISION,
         },
         "artifacts": artifacts,
