@@ -116,6 +116,35 @@ class ModelRegistryTests(unittest.TestCase):
                 registry.verify("tamper")
             self.assertTrue(registry.remove("tamper"))
 
+    def test_gguf_container_is_registered_after_header_and_hash_checks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source"
+            source.mkdir()
+            model = source / "model.gguf"
+            model.write_bytes(b"GGUF" + b"fixture-payload")
+            registry = ModelRegistry(Path(folder) / "registry")
+            manifest = registry.register_local(
+                "minicpm-gguf-fixture", source, revision="immutable-fixture-rev",
+                license_id="REVIEW_REQUIRED", provenance="synthetic test fixture only",
+                expected_hashes={"model.gguf": sha256_file(model)},
+            )
+            self.assertEqual(manifest["files"]["model.gguf"]["sha256"], sha256_file(model))
+            self.assertEqual(registry.verify("minicpm-gguf-fixture")["revision"], "immutable-fixture-rev")
+
+    def test_gguf_extension_rejects_invalid_header_before_registration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source"
+            source.mkdir()
+            model = source / "model.gguf"
+            model.write_bytes(b"NOPE" + b"not-a-gguf")
+            registry = ModelRegistry(Path(folder) / "registry")
+            with self.assertRaisesRegex(ModelRegistryError, "invalid GGUF header"):
+                registry.register_local(
+                    "invalid-gguf", source, revision="rev", license_id="REVIEW_REQUIRED",
+                    provenance="synthetic invalid fixture",
+                    expected_hashes={"model.gguf": sha256_file(model)},
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
