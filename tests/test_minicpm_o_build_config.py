@@ -24,7 +24,7 @@ class MiniCPMOBuildConfigurationTests(unittest.TestCase):
         self.assertIn("LLAMA_BUILD_TOOLS ON", cmake)
         self.assertIn("set_source_files_properties", cmake)
         self.assertIn("-fpermissive", cmake)
-        self.assertGreater(cmake.index("set_source_files_properties"), cmake.index("\\nadd_subdirectory("))
+        self.assertGreater(cmake.index("set_source_files_properties"), cmake.index("\nadd_subdirectory("))
         self.assertIn('DIRECTORY "${LLAMA_OMNI_SOURCE_DIR}"', cmake)
         self.assertIn("target_link_libraries(senses-hearing-omni-cli PRIVATE omni llama-common", cmake)
 
