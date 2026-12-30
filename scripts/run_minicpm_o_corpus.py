@@ -80,8 +80,9 @@ def compute_der_approx(reference_turns: list[dict], predicted_turns: list[dict],
 def run_one(args, fixture: dict, audio_path: Path, output_dir: Path) -> dict:
     report_dir = output_dir / "raw-reports" / fixture["fixture_id"]
     report_dir.mkdir(parents=True, exist_ok=True)
+    wrapper = ROOT / "scripts" / "run_network_denied.sh"
     command = [
-        sys.executable, "-m", "senses_hearing.acceptance",
+        str(wrapper), "--", sys.executable, "-m", "senses_hearing.acceptance",
         "--model-type", args.model_type,
         "--model-name", args.model_name,
         "--registry", args.registry,
