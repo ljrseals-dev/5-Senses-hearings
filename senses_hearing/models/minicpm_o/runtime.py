@@ -78,9 +78,12 @@ def verify_runtime_build(
     source_input = binary.parent / relative_source
     if _has_symlink_component(source_input):
         raise RuntimeVerificationError("runtime source checkout path contains a symlink")
-    source_root = source_input.resolve(strict=True)
-    if not (source_root / ".git").exists():
-        raise RuntimeVerificationError("runtime source checkout has no Git metadata")
+    try:
+        source_root = source_input.resolve(strict=True)
+    except OSError as exc:
+        raise RuntimeVerificationError(f"runtime source checkout is unavailable: {exc}") from exc
+    if (source_root / ".git").is_symlink() or not (source_root / ".git").exists():
+        raise RuntimeVerificationError("runtime source checkout has no safe Git metadata")
 
     try:
         revision = subprocess.run(
