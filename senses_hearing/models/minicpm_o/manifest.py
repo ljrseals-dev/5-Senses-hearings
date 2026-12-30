@@ -27,10 +27,10 @@ def verify_manifest(manifest_path: str | Path) -> dict:
     manifest_file = Path(manifest_path).expanduser()
     if manifest_file.is_symlink() or not manifest_file.is_file():
         raise ManifestError("upstream manifest must be a regular, non-symlink file")
+    if manifest_file.parent.is_symlink():
+        raise ManifestError("model root may not be a symlink")
     manifest_file = manifest_file.resolve(strict=True)
     root = manifest_file.parent
-    if root.is_symlink():
-        raise ManifestError("model root may not be a symlink")
 
     try:
         data = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -39,6 +39,10 @@ def verify_manifest(manifest_path: str | Path) -> dict:
 
     model = data.get("model") or {}
     runtime = data.get("runtime") or {}
+    if model.get("repository") != "https://huggingface.co/openbmb/MiniCPM-o-5_5-gguf":
+        raise ManifestError("model repository is not the approved upstream")
+    if runtime.get("repository") != "https://github.com/OpenBMB/llama.cpp-omni":
+        raise ManifestError("runtime repository is not the approved upstream")
     revision = model.get("immutable_revision")
     runtime_revision = runtime.get("immutable_revision")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
