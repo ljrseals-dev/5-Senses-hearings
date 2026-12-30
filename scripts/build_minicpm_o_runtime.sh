@@ -25,7 +25,17 @@ else
     fi
 fi
 
+actual_revision="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
+if [[ "$actual_revision" != "$RUNTIME_REVISION" ]]; then
+    echo "Pinned runtime checkout verification failed after checkout." >&2
+    exit 2
+fi
+
 git -C "$SOURCE_DIR" submodule update --init --recursive
+if git -C "$SOURCE_DIR" submodule status --recursive | grep -Eq '^[-+U]'; then
+    echo "Runtime submodule state does not match pinned commits." >&2
+    exit 2
+fi
 
 if [[ -n "$(git -C "$SOURCE_DIR" status --porcelain --untracked-files=all)" ]]; then
     echo "Runtime source checkout is dirty; refusing to build." >&2
