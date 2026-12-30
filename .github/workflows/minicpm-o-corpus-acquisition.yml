@@ -1,6 +1,11 @@
 name: MiniCPM-o Audio Corpus Acquisition
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/minicpm-o-corpus-acquisition.yml"
+      - "scripts/prepare_minicpm_o_corpus.py"
+      - "tests/test_minicpm_o_corpus.py"
   workflow_dispatch:
     inputs:
       include_synthetic:
@@ -13,7 +18,24 @@ permissions:
   contents: read
 
 jobs:
+  validate-workflow:
+    if: github.event_name == 'pull_request'
+    name: Validate acquisition workflow without downloading audio
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile corpus scripts and run metadata-only tests
+        run: |
+          python -m compileall -q scripts/prepare_minicpm_o_corpus.py scripts/run_minicpm_o_corpus.py tests/test_minicpm_o_corpus.py
+          python -m unittest tests.test_minicpm_o_corpus
+
   acquire-audio-corpus:
+    if: github.event_name == 'workflow_dispatch'
     name: Acquire pinned audio fixtures (no model weights)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
