@@ -223,3 +223,18 @@ The app aligns session-local `speaker_1`, `speaker_2`, etc. clusters to recogniz
 Optional acoustic classification is enabled only when `SENSES_HEARING_ACOUSTIC_MODEL` points to a local directory containing `config.json` and `model.safetensors`, with local PyTorch/Transformers installed. It uses local-only loading, safetensors and `trust_remote_code=False`. Acoustic events are persisted as separate `inferred` memory records, never as verified transcripts.
 
 No GTCRN or other noise reduction is applied by this integration. Acoustic classification is independent of ASR; preprocessing effects remain unmeasured until a separately controlled comparison is run. Neither speaker nor acoustic inference is claimed as tested with production model weights because no local model artifacts were supplied.
+
+
+## Pinned multilingual audio corpus
+
+[PR #26](https://github.com/ljrseals-dev/5-Senses-hearings/pull/26) adds the real-audio corpus metadata and local acquisition/benchmark runner.
+
+- 26 reference fixtures are pinned to `podscripter-project/test-fixtures` revision `6e1c1eced6e68bb35b1f1d89c56478229201a2f7`; per-file metadata is copied from `algernon725/podscripter` commit `45036fcc6ee2b31e8240b712be92c987b781db0a`.
+- The corpus covers English, Spanish and French; AMI conversational speech; FLEURS short utterances; long LibriSpeech/MLS recordings; and multi-speaker examples.
+- Audio is not committed to Git. `scripts/prepare_minicpm_o_corpus.py --download` explicitly downloads the pinned audio files and records actual size/SHA-256; `--offline` verifies the acquired files. Ordinary CI does not download audio or model weights.
+- Deterministic synthetic stress fixtures cover digital silence, white noise, original synthetic music, rain-like noise, speech/noise SNR mixes, speech/music and overlapping speech. They are explicitly labeled synthetic.
+- Natural environmental/music/noise samples from MUSAN are supplemental and `NOT_ACQUIRED`; the approximately 10.3 GiB archive is deferred pending storage provisioning and per-file provenance review.
+- `scripts/run_minicpm_o_corpus.py` preserves raw acceptance outputs. WER/CER applies only to Faster-Whisper transcript outputs with a valid reference. MiniCPM-o descriptions are not transcripts and never receive WER/CER. Speaker DER is labeled approximate.
+- The current execution environment could not acquire the audio: DNS resolution for `huggingface.co` failed (`curl: (6) Could not resolve host: huggingface.co`). No audio SHA-256 acquisition records or real model inference are claimed.
+
+Corpus metadata/downloader/runner code: `TESTED — WITH RECORDED RESULTS` in run `52703248231` (full Python 3.11/3.12 suites; 86 tests). The dependent Linux runtime build was still in progress at the latest check. Audio acquisition and real inference remain `BLOCKED` until a network-enabled host with suitable storage is available.

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "dataset": {
+    "repo": "podscripter-project/test-fixtures",
+    "revision": "6e1c1eced6e68bb35b1f1d89c56478229201a2f7",
+    "license": "CC-BY-4.0",
+    "audio_not_stored_in_git": true,
+    "metadata_source_repo": "algernon725/podscripter",
+    "metadata_source_commit": "45036fcc6ee2b31e8240b712be92c987b781db0a",
+    "metadata_license": "CC-BY-4.0"
+  },
+  "fixtures": {
+    "directory": "tests/fixtures/minicpm_o",
+    "pattern": "**/*.expected.json",
+    "expected_count": 26,
+    "languages": [
+      "en",
+      "es",
+      "fr"
+    ]
+  },
+  "synthetic_augmentations": [
+    {
+      "id": "silence-10s",
+      "kind": "silence",
+      "duration_seconds": 10,
+      "expected_category": "silence"
+    },
+    {
+      "id": "white-noise-10s",
+      "kind": "white_noise",
+      "duration_seconds": 10,
+      "seed": 42,
+      "expected_category": "noise"
+    },
+    {
+      "id": "synthetic-music-15s",
+      "kind": "original_synthetic_music",
+      "duration_seconds": 15,
+      "seed": 42,
+      "expected_category": "music"
+    },
+    {
+      "id": "synthetic-rain-15s",
+      "kind": "synthetic_environmental_rain",
+      "duration_seconds": 15,
+      "seed": 42,
+      "expected_category": "environmental"
+    },
+    {
+      "id": "ami-noise-snr10db",
+      "kind": "speech_noise_mix",
+      "source_fixture_id": "ami_en2001b_1993_2020",
+      "snr_db": 10,
+      "seed": 42
+    },
+    {
+      "id": "ami-noise-snr0db",
+      "kind": "speech_noise_mix",
+      "source_fixture_id": "ami_en2001b_1993_2020",
+      "snr_db": 0,
+      "seed": 42
+    },
+    {
+      "id": "ami-music-ambiguous",
+      "kind": "speech_music_mix",
+      "source_fixture_id": "ami_en2001b_1993_2020",
+      "music_gain_db": -3,
+      "seed": 42
+    },
+    {
+      "id": "ami-overlap-ambiguous",
+      "kind": "overlapping_speech_mix",
+      "source_fixture_ids": [
+        "ami_en2001b_1993_2020",
+        "fleurs_en_test_18066939864018796519"
+      ],
+      "seed": 42
+    }
+  ],
+  "supplemental_sources": [
+    {
+      "name": "MUSAN",
+      "url": "https://www.openslr.org/17/",
+      "license": "CC-BY-4.0",
+      "archive_size": "approximately 10.3 GiB",
+      "status": "NOT_ACQUIRED",
+      "reason": "Natural music/noise/environment recordings are not included in the current 36.5 MB speech fixture snapshot; archive acquisition is deferred until storage and model-artifact coexistence are provisioned."
+    }
+  ],
+  "coverage": {
+    "conversational_speech": "AMI real conversation",
+    "multiple_speakers": "AMI and long EN/ES/FR two-speaker concatenations",
+    "short_utterances": "FLEURS and MLS",
+    "long_recordings": "LibriSpeech and MLS EN/ES/FR",
+    "multilingual": [
+      "en",
+      "es",
+      "fr"
+    ],
+    "background_noise": "deterministic synthetic noise mixes",
+    "environmental_sounds": "synthetic rain-like fixture only; natural environmental recording not yet acquired",
+    "music": "original synthetic music fixture; natural music not yet acquired",
+    "silence": "synthetic digital silence",
+    "ambiguous_audio": "overlapping speech and speech+music/noise mixes"
+  }
+}
